@@ -266,7 +266,9 @@ export const SingleSourceLab: React.FC<SingleSourceLabProps> = ({
     }
     if (selectedSource === 'wind') {
       const vEff =
-        windDirect.status === 'below_cut_in' || windDirect.status === 'cut_out_brake'
+        windDirect.status === 'below_cut_in' ||
+        windDirect.status === 'cut_out_brake' ||
+        windDirect.status === 'manual_brake'
           ? 0
           : Math.min(params.wind.windSpeed, WIND_RATED);
       return `A = π × ${params.wind.rotorRadius}² = ${Math.round(windDirect.sweptArea)} m² | P = ½ × ${params.wind.airDensity} × ${Math.round(windDirect.sweptArea)} × ${vEff}³ × 0.42 × ${params.wind.turbineCount} = ${windDirect.powerKw.toFixed(1)} kW (Nominal: ${windDirect.ratedKw.toFixed(0)} kW)`;
@@ -321,6 +323,7 @@ export const SingleSourceLab: React.FC<SingleSourceLabProps> = ({
                 params: { ...params.solar, enabled: true },
                 hourlyKw: solarDirect.powerKw,
                 solarProfile: params.solar.irradiance > 0 ? 1 : 0,
+                effectiveTiltDeg: solarDirect.effectiveTiltDeg,
               }}
               wind={{
                 params: { ...params.wind, enabled: true },
@@ -332,7 +335,9 @@ export const SingleSourceLab: React.FC<SingleSourceLabProps> = ({
                 output: hydroDirect,
               }}
               geothermal={{ ...params.geothermal, enabled: true }}
+              geoOutput={geoDirect}
               biomass={{ ...params.biomass, enabled: true }}
+              bioOutput={bioDirect}
             />
 
             {/* Exact Live Formula Calculator Readout */}

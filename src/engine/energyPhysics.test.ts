@@ -61,17 +61,51 @@ describe('EcoGrid Lab v3 — Airtight Physics & Engineering Logic', () => {
     expect(calculateWind({ ...DEFAULT_PARAMS.wind, windSpeed: 27 }).status).toBe('cut_out_brake');
   });
 
-  it('calculates hydro power P = eta * rho * g * Q * H exactly', () => {
-    const hydro = calculateHydro({ enabled: true, flowRate: 10, headHeight: 10, efficiency: 100 });
+  it('calculates hydro power P = eta * rho * g * Q * H and sluice gate control', () => {
+    const hydro = calculateHydro({
+      ...DEFAULT_PARAMS.hydro,
+      enabled: true,
+      flowRate: 10,
+      headHeight: 10,
+      efficiency: 100,
+      sluiceGatePercent: 100,
+    });
     expect(hydro.powerKw).toBeCloseTo(981, 1);
+
+    const halfOpen = calculateHydro({
+      ...DEFAULT_PARAMS.hydro,
+      enabled: true,
+      flowRate: 10,
+      headHeight: 10,
+      efficiency: 100,
+      sluiceGatePercent: 50,
+    });
+    expect(halfOpen.powerKw).toBeCloseTo(490.5, 1);
+  });
+
+  it('supports solar auto-tracker boost, panel soiling, wind manual brake & biomass CHP', () => {
+    const fixed = calculateSolar({ ...DEFAULT_PARAMS.solar, autoTracker: false, dustPercent: 0 });
+    const tracked = calculateSolar({ ...DEFAULT_PARAMS.solar, autoTracker: true, dustPercent: 0 });
+    const dusty = calculateSolar({ ...DEFAULT_PARAMS.solar, autoTracker: false, dustPercent: 30 });
+    expect(tracked.powerKw).toBeGreaterThan(fixed.powerKw);
+    expect(dusty.powerKw).toBeLessThan(fixed.powerKw);
+
+    const braked = calculateWind({ ...DEFAULT_PARAMS.wind, manualBrake: true });
+    expect(braked.powerKw).toBe(0);
+    expect(braked.status).toBe('manual_brake');
+
+    const chp = calculateBiomass({ ...DEFAULT_PARAMS.biomass, chpEnabled: true });
+    expect(chp.thermalHeatKw).toBeGreaterThan(0);
   });
 
   it('flags Carnot clamping on low-temp geothermal with excessive efficiency setting', () => {
     const geo = calculateGeothermal({
+      ...DEFAULT_PARAMS.geothermal,
       enabled: true,
       reservoirTemp: 95,
       massFlowRate: 10,
       plantEfficiency: 22,
+      cycleType: 'binary_orc',
     });
     expect(geo.clampedByCarnot).toBe(true);
     expect(geo.effectiveEfficiencyPercent).toBeLessThan(geo.carnotLimitPercent);

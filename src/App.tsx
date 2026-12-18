@@ -4,6 +4,8 @@ import {
   AlertTriangle,
   BarChart3,
   BatteryCharging,
+  Compass,
+  Crosshair,
   Droplets,
   FileText,
   Flame,
@@ -12,8 +14,11 @@ import {
   Home,
   Leaf,
   LineChart,
+  OctagonAlert,
+  Recycle,
   RotateCcw,
   Sliders,
+  Sparkles,
   Sun,
   TreePine,
   Wind,
@@ -29,13 +34,19 @@ import {
   calculateWind,
   DEFAULT_PARAMS,
   EnergySourceId,
+  GEO_CYCLE_MIN_TEMP,
+  GeoCycleType,
+  HYDRO_TURBINE_EFF,
+  HydroTurbineType,
   SeasonId,
   simulate24Hours,
+  SOLAR_TECH_EFFICIENCY,
+  SolarTechType,
 } from './engine/energyPhysics';
 import { SCENARIO_PRESETS } from './engine/presets';
 import { Lang, TEXT } from './i18n/translations';
 import { LiveMicrogridHub } from './components/LiveMicrogridHub';
-import { SourceVisual } from './components/SourceVisuals';
+import { BessVisual, SourceVisual } from './components/SourceVisuals';
 import { GridChart24h } from './components/GridChart24h';
 import { SingleSourceLab } from './components/SingleSourceLab';
 import { ComparisonPanel } from './components/ComparisonPanel';
@@ -111,7 +122,6 @@ export function App() {
   const { hourly, summary } = useMemo(() => simulate24Hours(params), [params]);
   const currentPoint = hourly[activeHour];
 
-  // Hourly-synchronized physics outputs so visuals, badges, and kW always agree 100%
   const hourlySolarOut = useMemo(
     () =>
       calculateSolar(
@@ -148,7 +158,6 @@ export function App() {
     }
   };
 
-  // Scroll smoothly to the animated model card right on the main screen!
   const handleFocusSource = (id: EnergySourceId) => {
     setHighlightedSource(id);
     const el = document.getElementById(`model-card-${id}`);
@@ -164,7 +173,7 @@ export function App() {
 
   const reportMarkdown = useMemo(() => {
     const lines = [
-      `# EcoGrid Lab 3.0 — ${
+      `# EcoGrid Lab 4.0 — ${
         lang === 'uz'
           ? 'Muqobil Energiya Loyiha Hisoboti'
           : 'Alternative Energy Lab Report'
@@ -197,7 +206,7 @@ export function App() {
             <Zap size={22} />
           </div>
           <div>
-            <h1>EcoGrid Lab 3.0</h1>
+            <h1>EcoGrid Lab Studio</h1>
             <p>{t.appSubtitle}</p>
           </div>
         </div>
@@ -232,7 +241,6 @@ export function App() {
         </div>
       </header>
 
-      {/* Primary Navigation Tabs */}
       <nav className="nav-tabs">
         <button
           type="button"
@@ -240,7 +248,7 @@ export function App() {
           onClick={() => setTab('grid24h')}
         >
           <Activity size={15} />{' '}
-          {lang === 'uz' ? 'Playground & Tarmoq' : 'Playground & Grid'}
+          {lang === 'uz' ? 'Playground & Modellar' : 'Playground & Models'}
         </button>
         <button
           type="button"
@@ -266,7 +274,6 @@ export function App() {
         </button>
       </nav>
 
-      {/* Regional Scenarios & Season Bar */}
       <div className="presets-bar">
         <div className="presets-scroll">
           {SCENARIO_PRESETS.map((preset) => (
@@ -302,7 +309,6 @@ export function App() {
         </div>
       </div>
 
-      {/* TAB 1: FULL PLAYGROUND — LIVE HUB + KPIs + 24H CHART + ALL 5 ANIMATED MODELS & CONTROLS */}
       {tab === 'grid24h' && (
         <div className="grid-panel">
           <LiveMicrogridHub
@@ -323,12 +329,11 @@ export function App() {
             <div className="warning-banner">
               <AlertTriangle size={15} />{' '}
               {lang === 'uz'
-                ? `Batareya ogohlantirishi: Zaryad ${Math.round(summary.startSocPercent)}% dan ${Math.round(summary.endSocPercent)}% gacha tushib ketdi — kunlik generatsiya yetarli emas!`
-                : `Sustainability warning: Battery dropped from ${Math.round(summary.startSocPercent)}% to ${Math.round(summary.endSocPercent)}% over 24h — increase generation!`}
+                ? `Batareya ogohlantirishi: Zaryad ${Math.round(summary.startSocPercent)}% dan ${Math.round(summary.endSocPercent)}% gacha tushib ketdi!`
+                : `Sustainability warning: Battery dropped from ${Math.round(summary.startSocPercent)}% to ${Math.round(summary.endSocPercent)}% over 24h!`}
             </div>
           )}
 
-          {/* Airtight Delivered-Energy KPIs */}
           <section className="kpi-grid">
             <div className="kpi-card">
               <div className="kpi-label">
@@ -392,12 +397,12 @@ export function App() {
             </div>
           </section>
 
-          {/* ALL 5 LIVE ANIMATED ENERGY SOURCE MODELS + FULL CONTROLS + BESS */}
+          {/* ALL 6 GORGEOUS INTERACTIVE MODELS */}
           <div className="sources-grid">
             {/* 1. SOLAR PV MODEL */}
             <div
               id="model-card-solar"
-              className={`source-card ${
+              className={`source-card card-solar ${
                 highlightedSource === 'solar' ? 'highlighted' : ''
               } ${!params.solar.enabled ? 'disabled-card' : ''}`}
             >
@@ -423,24 +428,14 @@ export function App() {
                   </button>
                 </div>
               </div>
-              <div className="formula-row">
-                <span className="formula-chip">
-                  {t.formulas.solar} · T_cell: {hourlySolarOut.cellTempC.toFixed(0)}°C
-                </span>
-                <button
-                  type="button"
-                  className="mini-lab-btn"
-                  onClick={() => handleOpenDeepLab('solar')}
-                >
-                  <LineChart size={13} /> {lang === 'uz' ? 'Grafik' : 'Curve'}
-                </button>
-              </div>
+
               <SourceVisual
                 source="solar"
                 solar={{
                   params: params.solar,
                   hourlyKw: currentPoint.solarKw,
                   solarProfile: currentPoint.solarProfile,
+                  effectiveTiltDeg: hourlySolarOut.effectiveTiltDeg,
                 }}
                 wind={{
                   params: params.wind,
@@ -449,8 +444,83 @@ export function App() {
                 }}
                 hydro={{ params: params.hydro, output: hydroOut }}
                 geothermal={params.geothermal}
+                geoOutput={geoOut}
                 biomass={params.biomass}
+                bioOutput={bioOut}
               />
+
+              {/* Solar Tech Switcher */}
+              <div className="seg-pills">
+                {(
+                  [
+                    ['poly', 'Poli 17.5%'],
+                    ['mono_perc', 'Mono 21.5%'],
+                    ['perovskite', 'Perovskit 26.5%'],
+                  ] as Array<[SolarTechType, string]>
+                ).map(([tech, label]) => (
+                  <button
+                    key={tech}
+                    type="button"
+                    className={`seg-pill ${params.solar.tech === tech ? 'active' : ''}`}
+                    onClick={() =>
+                      updateParams((p) => ({
+                        ...p,
+                        solar: {
+                          ...p.solar,
+                          tech,
+                          panelEfficiency: SOLAR_TECH_EFFICIENCY[tech],
+                        },
+                      }))
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Interactive Model Feature Chips */}
+              <div className="feature-chips">
+                <button
+                  type="button"
+                  className={`feat-chip ${params.solar.autoTracker ? 'active' : ''}`}
+                  onClick={() =>
+                    updateParams((p) => ({
+                      ...p,
+                      solar: { ...p.solar, autoTracker: !p.solar.autoTracker },
+                    }))
+                  }
+                >
+                  <Crosshair size={13} />{' '}
+                  {lang === 'uz' ? 'Avto-Treker (+16%)' : 'Sun Tracker (+16%)'}
+                </button>
+                <button
+                  type="button"
+                  className={`feat-chip ${params.solar.dustPercent > 0 ? 'amber' : 'active'}`}
+                  onClick={() =>
+                    updateParams((p) => ({
+                      ...p,
+                      solar: { ...p.solar, dustPercent: 0 },
+                    }))
+                  }
+                >
+                  <Sparkles size={13} />{' '}
+                  {params.solar.dustPercent > 0
+                    ? lang === 'uz'
+                      ? `Tozalash (-${params.solar.dustPercent}%)`
+                      : `Clean Dust (-${params.solar.dustPercent}%)`
+                    : lang === 'uz'
+                    ? 'Panel Toza'
+                    : 'Clean'}
+                </button>
+                <button
+                  type="button"
+                  className="mini-lab-btn"
+                  onClick={() => handleOpenDeepLab('solar')}
+                >
+                  <LineChart size={13} /> {lang === 'uz' ? 'Grafik' : 'Curve'}
+                </button>
+              </div>
+
               <div className="slider-group">
                 <QuickSlider
                   label={t.controls.irradiance}
@@ -477,33 +547,21 @@ export function App() {
                     updateParams((p) => ({ ...p, solar: { ...p.solar, area: v } }))
                   }
                 />
-                <QuickSlider
-                  label={t.controls.panelEfficiency}
-                  value={params.solar.panelEfficiency}
-                  min={14}
-                  max={26}
-                  step={0.5}
-                  unit="%"
-                  onChange={(v) =>
-                    updateParams((p) => ({
-                      ...p,
-                      solar: { ...p.solar, panelEfficiency: v },
-                    }))
-                  }
-                />
-                <QuickSlider
-                  label={`${t.controls.tiltAngle} (opt: ${hourlySolarOut.optimalTiltDeg}°)`}
-                  value={params.solar.tiltAngle}
-                  min={0}
-                  max={90}
-                  unit="°"
-                  onChange={(v) =>
-                    updateParams((p) => ({
-                      ...p,
-                      solar: { ...p.solar, tiltAngle: v },
-                    }))
-                  }
-                />
+                {!params.solar.autoTracker && (
+                  <QuickSlider
+                    label={`${t.controls.tiltAngle} (opt: ${hourlySolarOut.optimalTiltDeg}°)`}
+                    value={params.solar.tiltAngle}
+                    min={0}
+                    max={90}
+                    unit="°"
+                    onChange={(v) =>
+                      updateParams((p) => ({
+                        ...p,
+                        solar: { ...p.solar, tiltAngle: v },
+                      }))
+                    }
+                  />
+                )}
                 <QuickSlider
                   label={t.controls.cloudCover}
                   value={params.solar.cloudCover}
@@ -518,7 +576,20 @@ export function App() {
                   }
                 />
                 <QuickSlider
-                  label={t.controls.temperature}
+                  label={lang === 'uz' ? 'Chang qatlami (Soiling)' : 'Dust Soiling'}
+                  value={params.solar.dustPercent}
+                  min={0}
+                  max={40}
+                  unit="%"
+                  onChange={(v) =>
+                    updateParams((p) => ({
+                      ...p,
+                      solar: { ...p.solar, dustPercent: v },
+                    }))
+                  }
+                />
+                <QuickSlider
+                  label={`${t.controls.temperature} (Panel: ${hourlySolarOut.cellTempC.toFixed(0)}°C)`}
                   value={params.solar.temperature}
                   min={-15}
                   max={55}
@@ -536,7 +607,7 @@ export function App() {
             {/* 2. WIND TURBINE MODEL */}
             <div
               id="model-card-wind"
-              className={`source-card ${
+              className={`source-card card-wind ${
                 highlightedSource === 'wind' ? 'highlighted' : ''
               } ${!params.wind.enabled ? 'disabled-card' : ''}`}
             >
@@ -562,16 +633,7 @@ export function App() {
                   </button>
                 </div>
               </div>
-              <div className="formula-row">
-                <span className="formula-chip">{t.formulas.wind}</span>
-                <button
-                  type="button"
-                  className="mini-lab-btn"
-                  onClick={() => handleOpenDeepLab('wind')}
-                >
-                  <LineChart size={13} /> {lang === 'uz' ? 'Grafik' : 'Curve'}
-                </button>
-              </div>
+
               <SourceVisual
                 source="wind"
                 solar={{
@@ -588,10 +650,90 @@ export function App() {
                 geothermal={params.geothermal}
                 biomass={params.biomass}
               />
+
+              {/* Turbine Size Presets */}
+              <div className="seg-pills">
+                {[
+                  { r: 8, label: lang === 'uz' ? 'Uy (8m)' : 'Home (8m)' },
+                  { r: 19, label: lang === 'uz' ? 'Ferma (19m)' : 'Farm (19m)' },
+                  { r: 45, label: 'Offshore (45m)' },
+                ].map((opt) => (
+                  <button
+                    key={opt.r}
+                    type="button"
+                    className={`seg-pill ${
+                      Math.abs(params.wind.rotorRadius - opt.r) <= 2 ? 'active' : ''
+                    }`}
+                    onClick={() =>
+                      updateParams((p) => ({
+                        ...p,
+                        wind: { ...p.wind, rotorRadius: opt.r },
+                      }))
+                    }
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Wind Interactive Feature Chips */}
+              <div className="feature-chips">
+                <button
+                  type="button"
+                  className={`feat-chip ${params.wind.autoYaw ? 'active' : 'amber'}`}
+                  onClick={() =>
+                    updateParams((p) => ({
+                      ...p,
+                      wind: {
+                        ...p.wind,
+                        autoYaw: !p.wind.autoYaw,
+                        yawErrorDeg: !p.wind.autoYaw ? 0 : 35,
+                      },
+                    }))
+                  }
+                >
+                  <Compass size={13} />{' '}
+                  {params.wind.autoYaw
+                    ? lang === 'uz'
+                      ? 'Avto-Yaw'
+                      : 'Auto-Yaw'
+                    : lang === 'uz'
+                    ? `Qoʻl Yaw (${params.wind.yawErrorDeg}°)`
+                    : `Manual Yaw (${params.wind.yawErrorDeg}°)`}
+                </button>
+                <button
+                  type="button"
+                  className={`feat-chip ${params.wind.manualBrake ? 'danger' : ''}`}
+                  onClick={() =>
+                    updateParams((p) => ({
+                      ...p,
+                      wind: { ...p.wind, manualBrake: !p.wind.manualBrake },
+                    }))
+                  }
+                >
+                  <OctagonAlert size={13} />{' '}
+                  {params.wind.manualBrake
+                    ? lang === 'uz'
+                      ? 'Tormozni yechish'
+                      : 'Release Brake'
+                    : lang === 'uz'
+                    ? 'Favqulodda Tormoz'
+                    : 'E-Brake'}
+                </button>
+                <button
+                  type="button"
+                  className="mini-lab-btn"
+                  onClick={() => handleOpenDeepLab('wind')}
+                >
+                  <LineChart size={13} /> {lang === 'uz' ? 'Grafik' : 'Curve'}
+                </button>
+              </div>
+
               <div>
                 <span
                   className={`status-pill ${
-                    hourlyWindOut.status === 'cut_out_brake'
+                    hourlyWindOut.status === 'cut_out_brake' ||
+                    hourlyWindOut.status === 'manual_brake'
                       ? 'status-danger'
                       : hourlyWindOut.status === 'below_cut_in' ||
                         hourlyWindOut.status === 'disabled'
@@ -602,6 +744,7 @@ export function App() {
                   {t.windStatus[hourlyWindOut.status]}
                 </span>
               </div>
+
               <div className="slider-group">
                 <QuickSlider
                   label={`${t.controls.windSpeed} (${String(activeHour).padStart(2, '0')}:00 → ${currentPoint.windSpeedAtHour} m/s)`}
@@ -617,6 +760,21 @@ export function App() {
                     }))
                   }
                 />
+                {!params.wind.autoYaw && (
+                  <QuickSlider
+                    label={lang === 'uz' ? 'Shamol yoʻnalishidan ogʻish' : 'Yaw Misalignment'}
+                    value={params.wind.yawErrorDeg}
+                    min={0}
+                    max={75}
+                    unit="°"
+                    onChange={(v) =>
+                      updateParams((p) => ({
+                        ...p,
+                        wind: { ...p.wind, yawErrorDeg: v },
+                      }))
+                    }
+                  />
+                )}
                 <QuickSlider
                   label={t.controls.rotorRadius}
                   value={params.wind.rotorRadius}
@@ -643,27 +801,13 @@ export function App() {
                     }))
                   }
                 />
-                <QuickSlider
-                  label={t.controls.airDensity}
-                  value={params.wind.airDensity}
-                  min={0.95}
-                  max={1.35}
-                  step={0.025}
-                  unit="kg/m³"
-                  onChange={(v) =>
-                    updateParams((p) => ({
-                      ...p,
-                      wind: { ...p.wind, airDensity: v },
-                    }))
-                  }
-                />
               </div>
             </div>
 
             {/* 3. HYDROELECTRIC MODEL */}
             <div
               id="model-card-hydro"
-              className={`source-card ${
+              className={`source-card card-hydro ${
                 highlightedSource === 'hydro' ? 'highlighted' : ''
               } ${!params.hydro.enabled ? 'disabled-card' : ''}`}
             >
@@ -689,16 +833,7 @@ export function App() {
                   </button>
                 </div>
               </div>
-              <div className="formula-row">
-                <span className="formula-chip">{t.formulas.hydro}</span>
-                <button
-                  type="button"
-                  className="mini-lab-btn"
-                  onClick={() => handleOpenDeepLab('hydro')}
-                >
-                  <LineChart size={13} /> {lang === 'uz' ? 'Grafik' : 'Curve'}
-                </button>
-              </div>
+
               <SourceVisual
                 source="hydro"
                 solar={{
@@ -715,7 +850,87 @@ export function App() {
                 geothermal={params.geothermal}
                 biomass={params.biomass}
               />
+
+              {/* Hydro Turbine Selector */}
+              <div className="seg-pills">
+                {(
+                  [
+                    ['pelton', 'Pelton 91%'],
+                    ['francis', 'Francis 87%'],
+                    ['kaplan', 'Kaplan 84%'],
+                  ] as Array<[HydroTurbineType, string]>
+                ).map(([type, label]) => (
+                  <button
+                    key={type}
+                    type="button"
+                    className={`seg-pill ${
+                      params.hydro.turbineType === type ? 'active' : ''
+                    }`}
+                    onClick={() =>
+                      updateParams((p) => ({
+                        ...p,
+                        hydro: {
+                          ...p.hydro,
+                          turbineType: type,
+                          efficiency: HYDRO_TURBINE_EFF[type],
+                        },
+                      }))
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="feature-chips">
+                <button
+                  type="button"
+                  className={`feat-chip ${
+                    params.hydro.sluiceGatePercent > 0 ? 'active' : 'danger'
+                  }`}
+                  onClick={() =>
+                    updateParams((p) => ({
+                      ...p,
+                      hydro: {
+                        ...p.hydro,
+                        sluiceGatePercent: p.hydro.sluiceGatePercent > 0 ? 0 : 100,
+                      },
+                    }))
+                  }
+                >
+                  🌊{' '}
+                  {params.hydro.sluiceGatePercent > 0
+                    ? lang === 'uz'
+                      ? 'Shlyuzni Yopish'
+                      : 'Close Gate'
+                    : lang === 'uz'
+                    ? 'Shlyuzni Ochish'
+                    : 'Open Gate'}
+                </button>
+                <button
+                  type="button"
+                  className="mini-lab-btn"
+                  onClick={() => handleOpenDeepLab('hydro')}
+                >
+                  <LineChart size={13} /> {lang === 'uz' ? 'Grafik' : 'Curve'}
+                </button>
+              </div>
+
               <div className="slider-group">
+                <QuickSlider
+                  label={lang === 'uz' ? 'Shlyuz darvozasi (ochilish)' : 'Sluice Gate Valve'}
+                  value={params.hydro.sluiceGatePercent}
+                  min={0}
+                  max={100}
+                  step={5}
+                  unit="%"
+                  onChange={(v) =>
+                    updateParams((p) => ({
+                      ...p,
+                      hydro: { ...p.hydro, sluiceGatePercent: v },
+                    }))
+                  }
+                />
                 <QuickSlider
                   label={t.controls.flowRate}
                   value={params.hydro.flowRate}
@@ -743,26 +958,13 @@ export function App() {
                     }))
                   }
                 />
-                <QuickSlider
-                  label={t.controls.hydroEfficiency}
-                  value={params.hydro.efficiency}
-                  min={60}
-                  max={94}
-                  unit="%"
-                  onChange={(v) =>
-                    updateParams((p) => ({
-                      ...p,
-                      hydro: { ...p.hydro, efficiency: v },
-                    }))
-                  }
-                />
               </div>
             </div>
 
             {/* 4. GEOTHERMAL MODEL */}
             <div
               id="model-card-geothermal"
-              className={`source-card ${
+              className={`source-card card-geo ${
                 highlightedSource === 'geothermal' ? 'highlighted' : ''
               } ${!params.geothermal.enabled ? 'disabled-card' : ''}`}
             >
@@ -795,18 +997,7 @@ export function App() {
                   </button>
                 </div>
               </div>
-              <div className="formula-row">
-                <span className="formula-chip">
-                  {t.formulas.geo} · max {geoOut.maxPracticalEfficiencyPercent.toFixed(1)}%
-                </span>
-                <button
-                  type="button"
-                  className="mini-lab-btn"
-                  onClick={() => handleOpenDeepLab('geothermal')}
-                >
-                  <LineChart size={13} /> {lang === 'uz' ? 'Grafik' : 'Curve'}
-                </button>
-              </div>
+
               <SourceVisual
                 source="geothermal"
                 solar={{
@@ -821,9 +1012,74 @@ export function App() {
                 }}
                 hydro={{ params: params.hydro, output: hydroOut }}
                 geothermal={params.geothermal}
+                geoOutput={geoOut}
                 biomass={params.biomass}
               />
-              {geoOut.clampedByCarnot && (
+
+              {/* Geothermal Cycle Switcher */}
+              <div className="seg-pills">
+                {(
+                  [
+                    ['binary_orc', 'Binary (90°C+)'],
+                    ['flash', 'Flash (150°C+)'],
+                    ['dry_steam', 'Dry (220°C+)'],
+                  ] as Array<[GeoCycleType, string]>
+                ).map(([cyc, label]) => (
+                  <button
+                    key={cyc}
+                    type="button"
+                    className={`seg-pill ${
+                      params.geothermal.cycleType === cyc ? 'active' : ''
+                    }`}
+                    onClick={() =>
+                      updateParams((p) => ({
+                        ...p,
+                        geothermal: { ...p.geothermal, cycleType: cyc },
+                      }))
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="feature-chips">
+                <button
+                  type="button"
+                  className={`feat-chip ${
+                    params.geothermal.reinjectionEnabled ? 'active' : 'amber'
+                  }`}
+                  onClick={() =>
+                    updateParams((p) => ({
+                      ...p,
+                      geothermal: {
+                        ...p.geothermal,
+                        reinjectionEnabled: !p.geothermal.reinjectionEnabled,
+                      },
+                    }))
+                  }
+                >
+                  <Recycle size={13} />{' '}
+                  {lang === 'uz' ? 'Yopiq Qayta Haydash' : 'Closed Reinjection'}
+                </button>
+                <button
+                  type="button"
+                  className="mini-lab-btn"
+                  onClick={() => handleOpenDeepLab('geothermal')}
+                >
+                  <LineChart size={13} /> {lang === 'uz' ? 'Grafik' : 'Curve'}
+                </button>
+              </div>
+
+              {geoOut.cycleMinTempNotMet && (
+                <div className="warning-banner">
+                  <AlertTriangle size={13} />{' '}
+                  {lang === 'uz'
+                    ? `Bu sikl uchun kamida ${GEO_CYCLE_MIN_TEMP[params.geothermal.cycleType]}°C harorat kerak!`
+                    : `Requires at least ${GEO_CYCLE_MIN_TEMP[params.geothermal.cycleType]}°C for this cycle!`}
+                </div>
+              )}
+              {geoOut.clampedByCarnot && !geoOut.cycleMinTempNotMet && (
                 <div className="warning-banner">
                   <AlertTriangle size={13} />{' '}
                   {lang === 'uz'
@@ -831,6 +1087,7 @@ export function App() {
                     : `Carnot cap: η limited to ${geoOut.effectiveEfficiencyPercent.toFixed(1)}%`}
                 </div>
               )}
+
               <div className="slider-group">
                 <QuickSlider
                   label={t.controls.reservoirTemp}
@@ -876,10 +1133,10 @@ export function App() {
               </div>
             </div>
 
-            {/* 5. BIOMASS MODEL */}
+            {/* 5. BIOMASS & CHP MODEL */}
             <div
               id="model-card-biomass"
-              className={`source-card ${
+              className={`source-card card-bio ${
                 highlightedSource === 'biomass' ? 'highlighted' : ''
               } ${!params.biomass.enabled ? 'disabled-card' : ''}`}
             >
@@ -905,18 +1162,7 @@ export function App() {
                   </button>
                 </div>
               </div>
-              <div className="formula-row">
-                <span className="formula-chip">
-                  {t.formulas.bio} · {bioOut.energyDensityKwhPerKg} kWh/kg
-                </span>
-                <button
-                  type="button"
-                  className="mini-lab-btn"
-                  onClick={() => handleOpenDeepLab('biomass')}
-                >
-                  <LineChart size={13} /> {lang === 'uz' ? 'Grafik' : 'Curve'}
-                </button>
-              </div>
+
               <SourceVisual
                 source="biomass"
                 solar={{
@@ -932,7 +1178,50 @@ export function App() {
                 hydro={{ params: params.hydro, output: hydroOut }}
                 geothermal={params.geothermal}
                 biomass={params.biomass}
+                bioOutput={bioOut}
               />
+
+              {/* Biomass Feature Chips */}
+              <div className="feature-chips">
+                <button
+                  type="button"
+                  className={`feat-chip ${params.biomass.chpEnabled ? 'amber' : ''}`}
+                  onClick={() =>
+                    updateParams((p) => ({
+                      ...p,
+                      biomass: { ...p.biomass, chpEnabled: !p.biomass.chpEnabled },
+                    }))
+                  }
+                >
+                  🔥{' '}
+                  {lang === 'uz'
+                    ? `CHP Issiqlik (${Math.round(bioOut.thermalHeatKw)} kW)`
+                    : `CHP Heat (${Math.round(bioOut.thermalHeatKw)} kW)`}
+                </button>
+                <button
+                  type="button"
+                  className={`feat-chip ${params.biomass.smartBackupMode ? 'active' : ''}`}
+                  onClick={() =>
+                    updateParams((p) => ({
+                      ...p,
+                      biomass: {
+                        ...p.biomass,
+                        smartBackupMode: !p.biomass.smartBackupMode,
+                      },
+                    }))
+                  }
+                >
+                  ⚖️ {lang === 'uz' ? 'Aqlli Pik-Zaxira' : 'Peak Backup'}
+                </button>
+                <button
+                  type="button"
+                  className="mini-lab-btn"
+                  onClick={() => handleOpenDeepLab('biomass')}
+                >
+                  <LineChart size={13} /> {lang === 'uz' ? 'Grafik' : 'Curve'}
+                </button>
+              </div>
+
               <div className="slider-group">
                 <div className="slider-row">
                   <div className="slider-label-row">
@@ -985,21 +1274,28 @@ export function App() {
               </div>
             </div>
 
-            {/* 6. BESS & CITY GRID CARD */}
-            <div className="source-card">
+            {/* 6. BESS MEGAPACK & CITY GRID MODEL */}
+            <div className="source-card card-bess">
               <div className="source-head">
                 <div className="source-title">
-                  <BatteryCharging size={18} className="txt-cyan" /> BESS &{' '}
-                  {lang === 'uz' ? 'Shahar Tarmogʻi' : 'City Grid'}
+                  <BatteryCharging size={18} className="txt-cyan" /> BESS Megapack
                 </div>
                 <span className="source-kw">
                   ${(summary.estimatedCapexUsd / 1_000_000).toFixed(2)}M
                 </span>
               </div>
+
+              <BessVisual
+                socPercent={currentPoint.batterySocPercent}
+                flowKw={currentPoint.batteryFlowKw}
+                capacityKwh={params.grid.batteryCapacityKwh}
+              />
+
               <div className="formula-chip">
                 CAPEX: ${summary.estimatedCapexUsd.toLocaleString()} · Payback:{' '}
                 {summary.paybackYears} {lang === 'uz' ? 'yil' : 'yrs'}
               </div>
+
               <div className="slider-group">
                 <QuickSlider
                   label={t.controls.batteryCapacity}
@@ -1061,7 +1357,6 @@ export function App() {
             </div>
           </div>
 
-          {/* 24-Hour Stacked Generation, City Demand & Battery Chart */}
           <GridChart24h
             hourly={hourly}
             activeHour={activeHour}
@@ -1075,7 +1370,6 @@ export function App() {
         </div>
       )}
 
-      {/* TAB 2: ISOLATED SINGLE-SOURCE PHYSICS LAB */}
       {tab === 'single' && (
         <SingleSourceLab
           lang={lang}
@@ -1086,7 +1380,6 @@ export function App() {
         />
       )}
 
-      {/* TAB 3: COMPARE & ECONOMICS */}
       {tab === 'compare' && (
         <ComparisonPanel
           lang={lang}
@@ -1096,7 +1389,6 @@ export function App() {
         />
       )}
 
-      {/* TAB 4: LAB CHALLENGES */}
       {tab === 'experiments' && (
         <ExperimentsPanel
           lang={lang}

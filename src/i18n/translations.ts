@@ -84,6 +84,7 @@ export const TEXT = {
     },
     windStatus: {
       disabled: 'Oʻchirilgan',
+      manual_brake: 'Qoʻl tormozi yoqilgan!',
       below_cut_in: 'Shamol kuchsiz (< 3 m/s)',
       generating: 'Faol ishlamoqda',
       rated: 'Nominal maksimal quvvat',
@@ -201,6 +202,7 @@ export const TEXT = {
     },
     windStatus: {
       disabled: 'Offline',
+      manual_brake: 'Manual Brake Locked!',
       below_cut_in: 'Below Cut-in (< 3 m/s)',
       generating: 'Generating',
       rated: 'Rated Max Output',
