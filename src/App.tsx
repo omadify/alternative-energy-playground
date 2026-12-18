@@ -3,8 +3,8 @@ import {
   Activity,
   BarChart3,
   BatteryCharging,
-  Download,
   Droplets,
+  FileText,
   Flame,
   FlaskConical,
   Globe,
@@ -22,7 +22,6 @@ import {
   calculateBiomass,
   calculateGeothermal,
   calculateHydro,
-  calculateSolar,
   calculateWind,
   DEFAULT_PARAMS,
   EnergySourceId,
@@ -36,6 +35,7 @@ import { SourceVisual } from './components/SourceVisuals';
 import { GridChart24h } from './components/GridChart24h';
 import { ComparisonPanel } from './components/ComparisonPanel';
 import { ExperimentsPanel } from './components/ExperimentsPanel';
+import { ReportModal } from './components/ReportModal';
 
 type TabId = 'sandbox' | 'grid24h' | 'compare' | 'experiments';
 
@@ -83,9 +83,16 @@ export function App() {
   const [activePresetId, setActivePresetId] = useState<string>('uz-balanced');
   const [activeHour, setActiveHour] = useState<number>(13);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [highlightedSource, setHighlightedSource] = useState<EnergySourceId | null>(null);
+  const [highlightedSource, setHighlightedSource] =
+    useState<EnergySourceId | null>(null);
+  const [reportOpen, setReportOpen] = useState<boolean>(false);
 
   const t = TEXT[lang];
+
+  const updateParams = (updater: (prev: AllParams) => AllParams) => {
+    setActivePresetId('custom');
+    setParams(updater);
+  };
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -95,20 +102,24 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [isPlaying]);
 
-  const solarOut = useMemo(
-    () => calculateSolar(params.solar, params.grid.season),
-    [params.solar, params.grid.season]
+  const { hourly, summary } = useMemo(() => simulate24Hours(params), [params]);
+  const currentPoint = hourly[activeHour];
+
+  // Hourly-synchronized outputs so visuals, badges, and kW NEVER contradict each other
+  const hourlyWindOut = useMemo(
+    () =>
+      calculateWind({
+        ...params.wind,
+        windSpeed: currentPoint.windSpeedAtHour,
+      }),
+    [params.wind, currentPoint.windSpeedAtHour]
   );
-  const windOut = useMemo(() => calculateWind(params.wind), [params.wind]);
   const hydroOut = useMemo(() => calculateHydro(params.hydro), [params.hydro]);
   const geoOut = useMemo(
     () => calculateGeothermal(params.geothermal),
     [params.geothermal]
   );
   const bioOut = useMemo(() => calculateBiomass(params.biomass), [params.biomass]);
-
-  const { hourly, summary } = useMemo(() => simulate24Hours(params), [params]);
-  const currentPoint = hourly[activeHour];
 
   const handleSelectPreset = (id: string) => {
     const found = SCENARIO_PRESETS.find((p) => p.id === id);
@@ -124,43 +135,56 @@ export function App() {
     window.setTimeout(() => {
       const el = document.getElementById(`card-${id}`);
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 50);
+    }, 60);
     window.setTimeout(() => setHighlightedSource(null), 1800);
   };
 
-  const handleExportReport = () => {
+  const reportMarkdown = useMemo(() => {
     const lines = [
-      `# ${t.appTitle} — ${lang === 'uz' ? 'Loyiha Tajriba Hisoboti' : 'Experiment Lab Report'}`,
+      `# ${t.appTitle} — ${
+        lang === 'uz' ? 'Loyiha Tajriba Hisoboti' : 'Experiment Lab Report'
+      }`,
       ``,
       `- **${t.seasons.label}** ${t.seasons[params.grid.season]}`,
-      `- **${t.metrics.dailyEnergy}:** ${Math.round(summary.dailyEnergyKwh).toLocaleString()} kWh/kun`,
-      `- **${t.metrics.co2Saved}:** ${Math.round(summary.co2SavedKgPerDay).toLocaleString()} kg (${summary.treesEquivalent.toLocaleString()} ${t.metrics.treesEq})`,
+      `- **${t.metrics.dailyEnergy}:** ${Math.round(
+        summary.dailyEnergyKwh
+      ).toLocaleString()} kWh / ${
+        lang === 'uz' ? 'Talab' : 'Demand'
+      }: ${Math.round(summary.dailyDemandKwh).toLocaleString()} kWh`,
+      `- **${t.metrics.co2Saved}:** ${Math.round(
+        summary.co2SavedKgPerDay
+      ).toLocaleString()} kg/kun (${Math.round(
+        summary.co2SavedTonsPerYear
+      ).toLocaleString()} t/yil ≈ ${summary.treesEquivalent.toLocaleString()} ${
+        lang === 'uz' ? 'daraxt' : 'trees'
+      })`,
       `- **${t.metrics.homesPowered}:** ${summary.homesPowered.toLocaleString()}`,
       `- **${t.metrics.coverage}:** ${summary.renewableCoveragePercent}% (${t.metrics.blackoutHours}: ${summary.blackoutHours}h)`,
-      `- **${t.metrics.lcoe}:** $${summary.blendedLcoeUsdPerMwh.toFixed(1)}/MWh | **${t.metrics.payback}:** ${summary.paybackYears} ${lang === 'uz' ? 'yil' : 'yrs'}`,
+      `- **${t.metrics.lcoe}:** $${summary.blendedLcoeUsdPerMwh.toFixed(
+        1
+      )}/MWh | **${t.metrics.payback}:** ${summary.paybackYears} ${
+        lang === 'uz' ? 'yil' : 'yrs'
+      } | **CAPEX:** $${summary.estimatedCapexUsd.toLocaleString()}`,
       ``,
       `## ${t.compare.mixTitle}`,
       ...summary.breakdown.map(
         (b) =>
-          `- **${t.sources[b.id]}:** ${Math.round(b.dailyKwh).toLocaleString()} kWh (${b.sharePercent.toFixed(1)}%) — LCOE $${b.lcoeUsdPerMwh}/MWh`
+          `- **${t.sources[b.id]}:** ${Math.round(
+            b.dailyKwh
+          ).toLocaleString()} kWh (${b.sharePercent.toFixed(1)}%) — LCOE $${
+            b.lcoeUsdPerMwh
+          }/MWh, CO₂ ${b.lifecycleCo2GPerKwh} g/kWh`
       ),
     ];
-
-    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ecogrid-lab-report.md`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+    return lines.join('\n');
+  }, [lang, params.grid.season, summary, t]);
 
   return (
     <div className="app-shell">
       <header className="top-header">
         <div className="brand">
           <div className="brand-icon">
-            <Zap size={24} />
+            <Zap size={22} />
           </div>
           <div>
             <h1>{t.appTitle}</h1>
@@ -170,17 +194,21 @@ export function App() {
 
         <div className="header-actions">
           <button
-            className="btn-ghost"
+            className="btn-ghost btn-sm"
             type="button"
             onClick={() => setLang((l) => (l === 'uz' ? 'en' : 'uz'))}
           >
-            <Globe size={15} /> {lang === 'uz' ? 'UZ / EN' : 'EN / UZ'}
-          </button>
-          <button className="btn-ghost" type="button" onClick={handleExportReport}>
-            <Download size={15} /> {t.controls.exportReport}
+            <Globe size={14} /> {lang === 'uz' ? 'UZ/EN' : 'EN/UZ'}
           </button>
           <button
-            className="btn-ghost"
+            className="btn-ghost btn-sm"
+            type="button"
+            onClick={() => setReportOpen(true)}
+          >
+            <FileText size={14} /> {t.controls.exportReport}
+          </button>
+          <button
+            className="btn-ghost btn-sm"
             type="button"
             onClick={() => {
               setParams(DEFAULT_PARAMS);
@@ -189,12 +217,12 @@ export function App() {
               setIsPlaying(false);
             }}
           >
-            <RotateCcw size={15} /> {t.controls.reset}
+            <RotateCcw size={14} /> {t.controls.reset}
           </button>
         </div>
       </header>
 
-      {/* Centerpiece Interactive Microgrid Topology + 24h Live Clock */}
+      {/* Live Microgrid Hub (Desktop SVG + Mobile Native Cards) */}
       <LiveMicrogridHub
         currentPoint={currentPoint}
         activeHour={activeHour}
@@ -209,48 +237,51 @@ export function App() {
         clockLabels={t.liveClock}
       />
 
-      {/* Global KPI Cards */}
+      {/* Global KPI Cards (2x2 compact on mobile, 4-col on desktop) */}
       <section className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-label">
-            <Zap size={14} className="txt-emerald" /> {t.metrics.totalPower}
+            <Zap size={13} className="txt-emerald" /> {t.metrics.totalPower}
           </div>
           <div className="kpi-value txt-emerald">
             {Math.round(currentPoint.totalGenKw).toLocaleString()} kW
           </div>
           <div className="kpi-sub">
-            {t.metrics.dailyEnergy}: {Math.round(summary.dailyEnergyKwh).toLocaleString()} kWh
+            {lang === 'uz' ? 'Kunlik' : 'Daily'}:{' '}
+            {Math.round(summary.dailyEnergyKwh).toLocaleString()} kWh
           </div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-label">
-            <Leaf size={14} className="txt-cyan" /> {t.metrics.co2Saved}
+            <Leaf size={13} className="txt-cyan" /> {t.metrics.co2Saved}
           </div>
           <div className="kpi-value txt-cyan">
             {Math.round(summary.co2SavedKgPerDay).toLocaleString()} kg
           </div>
           <div className="kpi-sub">
-            <TreePine size={12} /> {summary.treesEquivalent.toLocaleString()} {t.metrics.treesEq}
+            <TreePine size={12} /> {Math.round(summary.co2SavedTonsPerYear).toLocaleString()} t/
+            {lang === 'uz' ? 'yil' : 'yr'} (~{summary.treesEquivalent.toLocaleString()}{' '}
+            {lang === 'uz' ? 'daraxt' : 'trees'})
           </div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-label">
-            <Home size={14} className="txt-amber" /> {t.metrics.homesPowered}
+            <Home size={13} className="txt-amber" /> {t.metrics.homesPowered}
           </div>
           <div className="kpi-value txt-amber">
             {summary.homesPowered.toLocaleString()}
           </div>
           <div className="kpi-sub">
-            {t.metrics.lcoe}: ${summary.blendedLcoeUsdPerMwh.toFixed(0)}/MWh ·{' '}
-            {summary.paybackYears} {lang === 'uz' ? 'yil' : 'yrs'}
+            LCOE: ${summary.blendedLcoeUsdPerMwh.toFixed(0)}/MWh · {summary.paybackYears}{' '}
+            {lang === 'uz' ? 'yil' : 'yrs'}
           </div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-label">
-            <BatteryCharging size={14} /> {t.metrics.coverage}
+            <BatteryCharging size={13} /> {t.metrics.coverage}
           </div>
           <div
             className={`kpi-value ${
@@ -261,20 +292,21 @@ export function App() {
           </div>
           <div className="kpi-sub">
             {t.metrics.blackoutHours}: {summary.blackoutHours}{' '}
-            {lang === 'uz' ? 'soat/kun' : 'h/day'}
+            {lang === 'uz' ? 'soat' : 'h'}
           </div>
         </div>
       </section>
 
       {/* Regional Scenarios & Season Switcher */}
       <div className="presets-bar">
-        <div className="presets-group">
-          <span className="presets-label">{t.presetsTitle}:</span>
+        <div className="presets-scroll">
           {SCENARIO_PRESETS.map((preset) => (
             <button
               key={preset.id}
               type="button"
-              className={`preset-pill ${activePresetId === preset.id ? 'active' : ''}`}
+              className={`preset-pill ${
+                activePresetId === preset.id ? 'active' : ''
+              }`}
               onClick={() => handleSelectPreset(preset.id)}
             >
               {lang === 'uz' ? preset.nameUz : preset.nameEn}
@@ -282,13 +314,13 @@ export function App() {
           ))}
         </div>
 
-        <div className="presets-group">
+        <div className="season-box">
           <span className="presets-label">{t.seasons.label}</span>
           <select
             className="season-select"
             value={params.grid.season}
             onChange={(e) =>
-              setParams((p) => ({
+              updateParams((p) => ({
                 ...p,
                 grid: { ...p.grid, season: e.target.value as SeasonId },
               }))
@@ -301,35 +333,35 @@ export function App() {
         </div>
       </div>
 
-      {/* Navigation Tabs */}
+      {/* Navigation Tabs (single scrollable strip on mobile) */}
       <nav className="nav-tabs">
         <button
           type="button"
           className={`tab-btn ${tab === 'sandbox' ? 'active' : ''}`}
           onClick={() => setTab('sandbox')}
         >
-          <Sun size={16} /> {t.tabs.sandbox}
+          <Sun size={15} /> {t.tabs.sandbox}
         </button>
         <button
           type="button"
           className={`tab-btn ${tab === 'grid24h' ? 'active' : ''}`}
           onClick={() => setTab('grid24h')}
         >
-          <Activity size={16} /> {t.tabs.grid24h}
+          <Activity size={15} /> {t.tabs.grid24h}
         </button>
         <button
           type="button"
           className={`tab-btn ${tab === 'compare' ? 'active' : ''}`}
           onClick={() => setTab('compare')}
         >
-          <BarChart3 size={16} /> {t.tabs.compare}
+          <BarChart3 size={15} /> {t.tabs.compare}
         </button>
         <button
           type="button"
           className={`tab-btn ${tab === 'experiments' ? 'active' : ''}`}
           onClick={() => setTab('experiments')}
         >
-          <FlaskConical size={16} /> {t.tabs.experiments}
+          <FlaskConical size={15} /> {t.tabs.experiments}
         </button>
       </nav>
 
@@ -355,7 +387,7 @@ export function App() {
                   type="button"
                   className={`toggle-btn ${params.solar.enabled ? 'on' : ''}`}
                   onClick={() =>
-                    setParams((p) => ({
+                    updateParams((p) => ({
                       ...p,
                       solar: { ...p.solar, enabled: !p.solar.enabled },
                     }))
@@ -368,8 +400,16 @@ export function App() {
             <div className="formula-chip">{t.formulas.solar}</div>
             <SourceVisual
               source="solar"
-              solar={{ params: params.solar, output: solarOut }}
-              wind={{ params: params.wind, output: windOut }}
+              solar={{
+                params: params.solar,
+                hourlyKw: currentPoint.solarKw,
+                solarProfile: currentPoint.solarProfile,
+              }}
+              wind={{
+                params: params.wind,
+                hourlyOutput: hourlyWindOut,
+                hourlySpeed: currentPoint.windSpeedAtHour,
+              }}
               hydro={{ params: params.hydro, output: hydroOut }}
               geothermal={params.geothermal}
               biomass={params.biomass}
@@ -383,18 +423,21 @@ export function App() {
                 step={20}
                 unit="W/m²"
                 onChange={(v) =>
-                  setParams((p) => ({ ...p, solar: { ...p.solar, irradiance: v } }))
+                  updateParams((p) => ({
+                    ...p,
+                    solar: { ...p.solar, irradiance: v },
+                  }))
                 }
               />
               <SliderRow
                 label={t.controls.area}
                 value={params.solar.area}
                 min={20}
-                max={3000}
+                max={4000}
                 step={20}
                 unit="m²"
                 onChange={(v) =>
-                  setParams((p) => ({ ...p, solar: { ...p.solar, area: v } }))
+                  updateParams((p) => ({ ...p, solar: { ...p.solar, area: v } }))
                 }
               />
               <SliderRow
@@ -404,7 +447,10 @@ export function App() {
                 max={90}
                 unit="°"
                 onChange={(v) =>
-                  setParams((p) => ({ ...p, solar: { ...p.solar, tiltAngle: v } }))
+                  updateParams((p) => ({
+                    ...p,
+                    solar: { ...p.solar, tiltAngle: v },
+                  }))
                 }
               />
               <SliderRow
@@ -414,7 +460,10 @@ export function App() {
                 max={100}
                 unit="%"
                 onChange={(v) =>
-                  setParams((p) => ({ ...p, solar: { ...p.solar, cloudCover: v } }))
+                  updateParams((p) => ({
+                    ...p,
+                    solar: { ...p.solar, cloudCover: v },
+                  }))
                 }
               />
               <SliderRow
@@ -424,7 +473,10 @@ export function App() {
                 max={55}
                 unit="°C"
                 onChange={(v) =>
-                  setParams((p) => ({ ...p, solar: { ...p.solar, temperature: v } }))
+                  updateParams((p) => ({
+                    ...p,
+                    solar: { ...p.solar, temperature: v },
+                  }))
                 }
               />
             </div>
@@ -449,7 +501,7 @@ export function App() {
                   type="button"
                   className={`toggle-btn ${params.wind.enabled ? 'on' : ''}`}
                   onClick={() =>
-                    setParams((p) => ({
+                    updateParams((p) => ({
                       ...p,
                       wind: { ...p.wind, enabled: !p.wind.enabled },
                     }))
@@ -462,8 +514,16 @@ export function App() {
             <div className="formula-chip">{t.formulas.wind}</div>
             <SourceVisual
               source="wind"
-              solar={{ params: params.solar, output: solarOut }}
-              wind={{ params: params.wind, output: windOut }}
+              solar={{
+                params: params.solar,
+                hourlyKw: currentPoint.solarKw,
+                solarProfile: currentPoint.solarProfile,
+              }}
+              wind={{
+                params: params.wind,
+                hourlyOutput: hourlyWindOut,
+                hourlySpeed: currentPoint.windSpeedAtHour,
+              }}
               hydro={{ params: params.hydro, output: hydroOut }}
               geothermal={params.geothermal}
               biomass={params.biomass}
@@ -471,14 +531,15 @@ export function App() {
             <div>
               <span
                 className={`status-pill ${
-                  windOut.status === 'cut_out_brake'
+                  hourlyWindOut.status === 'cut_out_brake'
                     ? 'status-danger'
-                    : windOut.status === 'below_cut_in' || windOut.status === 'disabled'
+                    : hourlyWindOut.status === 'below_cut_in' ||
+                      hourlyWindOut.status === 'disabled'
                     ? 'status-warn'
                     : 'status-ok'
                 }`}
               >
-                {t.windStatus[windOut.status]}
+                {t.windStatus[hourlyWindOut.status]}
               </span>
             </div>
             <div className="slider-group">
@@ -490,7 +551,7 @@ export function App() {
                 step={0.5}
                 unit="m/s"
                 onChange={(v) =>
-                  setParams((p) => ({ ...p, wind: { ...p.wind, windSpeed: v } }))
+                  updateParams((p) => ({ ...p, wind: { ...p.wind, windSpeed: v } }))
                 }
               />
               <SliderRow
@@ -500,7 +561,10 @@ export function App() {
                 max={60}
                 unit="m"
                 onChange={(v) =>
-                  setParams((p) => ({ ...p, wind: { ...p.wind, rotorRadius: v } }))
+                  updateParams((p) => ({
+                    ...p,
+                    wind: { ...p.wind, rotorRadius: v },
+                  }))
                 }
               />
               <SliderRow
@@ -510,7 +574,10 @@ export function App() {
                 max={15}
                 unit=""
                 onChange={(v) =>
-                  setParams((p) => ({ ...p, wind: { ...p.wind, turbineCount: v } }))
+                  updateParams((p) => ({
+                    ...p,
+                    wind: { ...p.wind, turbineCount: v },
+                  }))
                 }
               />
               <SliderRow
@@ -521,7 +588,10 @@ export function App() {
                 step={0.025}
                 unit="kg/m³"
                 onChange={(v) =>
-                  setParams((p) => ({ ...p, wind: { ...p.wind, airDensity: v } }))
+                  updateParams((p) => ({
+                    ...p,
+                    wind: { ...p.wind, airDensity: v },
+                  }))
                 }
               />
             </div>
@@ -546,7 +616,7 @@ export function App() {
                   type="button"
                   className={`toggle-btn ${params.hydro.enabled ? 'on' : ''}`}
                   onClick={() =>
-                    setParams((p) => ({
+                    updateParams((p) => ({
                       ...p,
                       hydro: { ...p.hydro, enabled: !p.hydro.enabled },
                     }))
@@ -559,8 +629,16 @@ export function App() {
             <div className="formula-chip">{t.formulas.hydro}</div>
             <SourceVisual
               source="hydro"
-              solar={{ params: params.solar, output: solarOut }}
-              wind={{ params: params.wind, output: windOut }}
+              solar={{
+                params: params.solar,
+                hourlyKw: currentPoint.solarKw,
+                solarProfile: currentPoint.solarProfile,
+              }}
+              wind={{
+                params: params.wind,
+                hourlyOutput: hourlyWindOut,
+                hourlySpeed: currentPoint.windSpeedAtHour,
+              }}
               hydro={{ params: params.hydro, output: hydroOut }}
               geothermal={params.geothermal}
               biomass={params.biomass}
@@ -574,7 +652,7 @@ export function App() {
                 step={0.5}
                 unit="m³/s"
                 onChange={(v) =>
-                  setParams((p) => ({ ...p, hydro: { ...p.hydro, flowRate: v } }))
+                  updateParams((p) => ({ ...p, hydro: { ...p.hydro, flowRate: v } }))
                 }
               />
               <SliderRow
@@ -584,7 +662,10 @@ export function App() {
                 max={140}
                 unit="m"
                 onChange={(v) =>
-                  setParams((p) => ({ ...p, hydro: { ...p.hydro, headHeight: v } }))
+                  updateParams((p) => ({
+                    ...p,
+                    hydro: { ...p.hydro, headHeight: v },
+                  }))
                 }
               />
               <SliderRow
@@ -594,7 +675,10 @@ export function App() {
                 max={94}
                 unit="%"
                 onChange={(v) =>
-                  setParams((p) => ({ ...p, hydro: { ...p.hydro, efficiency: v } }))
+                  updateParams((p) => ({
+                    ...p,
+                    hydro: { ...p.hydro, efficiency: v },
+                  }))
                 }
               />
             </div>
@@ -619,13 +703,18 @@ export function App() {
                   type="button"
                   className={`toggle-btn ${params.geothermal.enabled ? 'on' : ''}`}
                   onClick={() =>
-                    setParams((p) => ({
+                    updateParams((p) => ({
                       ...p,
-                      geothermal: { ...p.geothermal, enabled: !p.geothermal.enabled },
+                      geothermal: {
+                        ...p.geothermal,
+                        enabled: !p.geothermal.enabled,
+                      },
                     }))
                   }
                 >
-                  {params.geothermal.enabled ? t.controls.enabled : t.controls.disabled}
+                  {params.geothermal.enabled
+                    ? t.controls.enabled
+                    : t.controls.disabled}
                 </button>
               </div>
             </div>
@@ -634,8 +723,16 @@ export function App() {
             </div>
             <SourceVisual
               source="geothermal"
-              solar={{ params: params.solar, output: solarOut }}
-              wind={{ params: params.wind, output: windOut }}
+              solar={{
+                params: params.solar,
+                hourlyKw: currentPoint.solarKw,
+                solarProfile: currentPoint.solarProfile,
+              }}
+              wind={{
+                params: params.wind,
+                hourlyOutput: hourlyWindOut,
+                hourlySpeed: currentPoint.windSpeedAtHour,
+              }}
               hydro={{ params: params.hydro, output: hydroOut }}
               geothermal={params.geothermal}
               biomass={params.biomass}
@@ -649,7 +746,7 @@ export function App() {
                 step={5}
                 unit="°C"
                 onChange={(v) =>
-                  setParams((p) => ({
+                  updateParams((p) => ({
                     ...p,
                     geothermal: { ...p.geothermal, reservoirTemp: v },
                   }))
@@ -663,7 +760,7 @@ export function App() {
                 step={1}
                 unit="kg/s"
                 onChange={(v) =>
-                  setParams((p) => ({
+                  updateParams((p) => ({
                     ...p,
                     geothermal: { ...p.geothermal, massFlowRate: v },
                   }))
@@ -676,7 +773,7 @@ export function App() {
                 max={22}
                 unit="%"
                 onChange={(v) =>
-                  setParams((p) => ({
+                  updateParams((p) => ({
                     ...p,
                     geothermal: { ...p.geothermal, plantEfficiency: v },
                   }))
@@ -704,7 +801,7 @@ export function App() {
                   type="button"
                   className={`toggle-btn ${params.biomass.enabled ? 'on' : ''}`}
                   onClick={() =>
-                    setParams((p) => ({
+                    updateParams((p) => ({
                       ...p,
                       biomass: { ...p.biomass, enabled: !p.biomass.enabled },
                     }))
@@ -719,8 +816,16 @@ export function App() {
             </div>
             <SourceVisual
               source="biomass"
-              solar={{ params: params.solar, output: solarOut }}
-              wind={{ params: params.wind, output: windOut }}
+              solar={{
+                params: params.solar,
+                hourlyKw: currentPoint.solarKw,
+                solarProfile: currentPoint.solarProfile,
+              }}
+              wind={{
+                params: params.wind,
+                hourlyOutput: hourlyWindOut,
+                hourlySpeed: currentPoint.windSpeedAtHour,
+              }}
               hydro={{ params: params.hydro, output: hydroOut }}
               geothermal={params.geothermal}
               biomass={params.biomass}
@@ -734,7 +839,7 @@ export function App() {
                   className="fuel-select"
                   value={params.biomass.fuelType}
                   onChange={(e) =>
-                    setParams((p) => ({
+                    updateParams((p) => ({
                       ...p,
                       biomass: {
                         ...p.biomass,
@@ -755,7 +860,7 @@ export function App() {
                 max={90}
                 unit="t"
                 onChange={(v) =>
-                  setParams((p) => ({
+                  updateParams((p) => ({
                     ...p,
                     biomass: { ...p.biomass, dailyMassTons: v },
                   }))
@@ -768,7 +873,7 @@ export function App() {
                 max={42}
                 unit="%"
                 onChange={(v) =>
-                  setParams((p) => ({
+                  updateParams((p) => ({
                     ...p,
                     biomass: { ...p.biomass, conversionEfficiency: v },
                   }))
@@ -801,7 +906,7 @@ export function App() {
                 step={500}
                 unit="kWh"
                 onChange={(v) =>
-                  setParams((p) => ({
+                  updateParams((p) => ({
                     ...p,
                     grid: { ...p.grid, batteryCapacityKwh: v },
                   }))
@@ -815,7 +920,7 @@ export function App() {
                 step={100}
                 unit="kW"
                 onChange={(v) =>
-                  setParams((p) => ({
+                  updateParams((p) => ({
                     ...p,
                     grid: { ...p.grid, batteryMaxPowerKw: v },
                   }))
@@ -829,7 +934,7 @@ export function App() {
                 step={0.1}
                 unit="x"
                 onChange={(v) =>
-                  setParams((p) => ({
+                  updateParams((p) => ({
                     ...p,
                     grid: { ...p.grid, cityDemandMultiplier: v },
                   }))
@@ -843,7 +948,7 @@ export function App() {
                 step={5}
                 unit="%"
                 onChange={(v) =>
-                  setParams((p) => ({
+                  updateParams((p) => ({
                     ...p,
                     grid: { ...p.grid, initialSocPercent: v },
                   }))
@@ -885,7 +990,7 @@ export function App() {
                 step={500}
                 unit="kWh"
                 onChange={(v) =>
-                  setParams((p) => ({
+                  updateParams((p) => ({
                     ...p,
                     grid: { ...p.grid, batteryCapacityKwh: v },
                   }))
@@ -899,7 +1004,7 @@ export function App() {
                 step={0.1}
                 unit="x"
                 onChange={(v) =>
-                  setParams((p) => ({
+                  updateParams((p) => ({
                     ...p,
                     grid: { ...p.grid, cityDemandMultiplier: v },
                   }))
@@ -928,6 +1033,14 @@ export function App() {
           onJumpToLab={() => setTab('sandbox')}
         />
       )}
+
+      {/* Universal Lab Report Modal */}
+      <ReportModal
+        open={reportOpen}
+        lang={lang}
+        reportMarkdown={reportMarkdown}
+        onClose={() => setReportOpen(false)}
+      />
     </div>
   );
 }

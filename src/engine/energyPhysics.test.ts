@@ -110,7 +110,15 @@ describe('EcoGrid Lab v2 Physics & Simulation Engine', () => {
     const totalShare = summary.breakdown.reduce((acc, b) => acc + b.sharePercent, 0);
     expect(totalShare).toBeCloseTo(100, 1);
     expect(summary.co2SavedKgPerDay).toBeGreaterThan(0);
+    expect(summary.co2SavedTonsPerYear).toBeCloseTo((summary.co2SavedKgPerDay * 365) / 1000, 2);
     expect(summary.blendedLcoeUsdPerMwh).toBeGreaterThan(0);
+
+    // Default scenario must dynamically both charge (midday) and discharge (evening peak)
+    const chargingHours = hourly.filter((h) => h.batteryFlowKw > 10).length;
+    const dischargingHours = hourly.filter((h) => h.batteryFlowKw < -10).length;
+    expect(chargingHours).toBeGreaterThan(0);
+    expect(dischargingHours).toBeGreaterThan(0);
+    expect(summary.blackoutHours).toBe(0);
   });
 
   it('validates all 5 regional/climate scenario presets produce finite outputs', () => {

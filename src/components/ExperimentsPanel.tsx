@@ -40,27 +40,30 @@ const CHALLENGES: Challenge[] = [
   },
   {
     id: 'wind-safety',
-    titleUz: '2. Boʻron Himoyasi (Cut-out Safety Brake)',
+    titleUz: '2. Boʻron Himoyasi (Cut-out Brake > 25 m/s)',
     titleEn: '2. Storm Safety Brake (Cut-out > 25 m/s)',
     goalUz:
       'Shamol tezligini 25 m/s dan oshirib, turbina avtomatik himoya tormoziga oʻtishini sinab koʻring.',
     goalEn:
-      'Push mean wind speed above 25 m/s to trigger the aerodynamic cut-out brake.',
-    hintUz: 'Shamol tezligini 26–30 m/s ga oshiring yoki "Qishki Boʻron" ssenariysini tanlang.',
-    hintEn: 'Raise Wind Speed > 25 m/s or load the Winter Storm preset.',
-    check: (p) => p.wind.enabled && calculateWind(p.wind).status === 'cut_out_brake',
+      'Push wind speed above 25 m/s to trigger the aerodynamic cut-out safety brake.',
+    hintUz:
+      'Shamol tezligini 24–30 m/s ga oshiring yoki "Qishki Boʻron Sinovi" ssenariysini tanlang.',
+    hintEn: 'Raise Wind Speed above 24 m/s or load the Winter Storm preset.',
+    check: (p, s) =>
+      p.wind.enabled &&
+      (calculateWind(p.wind).status === 'cut_out_brake' || s.anyWindCutOutHour),
   },
   {
     id: 'co2-hero',
-    titleUz: '3. Ekologik Qahramon (7+ tonna CO₂/kun)',
-    titleEn: '3. Carbon Eliminator (7,000+ kg CO₂/day)',
+    titleUz: '3. Ekologik Qahramon (14+ tonna CO₂/kun)',
+    titleEn: '3. Carbon Eliminator (14,000+ kg CO₂/day)',
     goalUz:
-      'Kunlik kamida 7,000 kg sof CO₂ gazini tejaydigan yashil elektr stansiyalar tizimini yarating.',
+      'Kunlik kamida 14,000 kg sof CO₂ gazini tejaydigan yuqori quvvatli yashil tizim yarating.',
     goalEn:
-      'Design a renewable portfolio that avoids at least 7,000 kg of net CO₂ per day.',
+      'Scale up renewables to avoid at least 14,000 kg of net CO₂ per day.',
     hintUz: 'Quyosh maydoni, Shamol turbinalari yoki Gidro quvvatini oshiring.',
-    hintEn: 'Scale up Solar area, Wind turbines, or Hydro head & flow.',
-    check: (_p, s) => s.co2SavedKgPerDay >= 7000,
+    hintEn: 'Scale up Solar area, Wind turbines, or Hydro flow & head.',
+    check: (_p, s) => s.co2SavedKgPerDay >= 14000,
   },
   {
     id: 'winter-survival',
@@ -76,15 +79,17 @@ const CHALLENGES: Challenge[] = [
   },
   {
     id: 'fast-roi',
-    titleUz: '5. Samarali Iqtisodiyot (Payback < 6 yil)',
-    titleEn: '5. Optimal Economics (Payback < 6 yrs)',
+    titleUz: '5. Samarali Iqtisodiyot (Payback < 5.5 yil)',
+    titleEn: '5. Optimal Economics (Payback < 5.5 yrs)',
     goalUz:
-      'Oʻrtacha tannarxni past ushlab, sarmoyaning oʻzini oqlash muddatini 6 yildan kam boʻlgan tizim yarating.',
+      'Oʻrtacha tannarxni past ushlab, sarmoyaning oʻzini oqlash muddatini 5.5 yildan kam qiling.',
     goalEn:
-      'Keep CAPEX lean and achieve an estimated payback period under 6 years.',
-    hintUz: 'Arzon LCOE manbalari (Quyosh + Shamol) ulushini oshiring va batareyani haddan tashqari kattalashtirmang.',
-    hintEn: 'Favor low-LCOE Solar + Wind and avoid over-sizing battery storage.',
-    check: (_p, s) => s.paybackYears > 0 && s.paybackYears < 6,
+      'Keep CAPEX lean and achieve an estimated payback period under 5.5 years.',
+    hintUz:
+      'Arzon LCOE manbalari (Quyosh + Shamol) ulushini oshiring va batareyani haddan tashqari kattalashtirmang.',
+    hintEn:
+      'Favor low-LCOE Solar + Wind and avoid over-sizing battery storage.',
+    check: (_p, s) => s.paybackYears > 0 && s.paybackYears < 5.5,
   },
 ];
 

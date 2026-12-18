@@ -25,8 +25,8 @@ export const TEXT = {
     },
     presetsTitle: 'Hududiy va Iqlim Ssenariylari',
     liveClock: {
-      play: '24-soatni Oʻynatish',
-      pause: 'Toʻxtatish',
+      play: 'Oʻynatish',
+      pause: 'Pauza',
       hourLabel: 'Soat',
       day: 'Kunduz',
       night: 'Tun',
@@ -142,7 +142,7 @@ export const TEXT = {
     },
     presetsTitle: 'Regional & Climate Scenarios',
     liveClock: {
-      play: 'Play 24h Sim',
+      play: 'Play 24h',
       pause: 'Pause',
       hourLabel: 'Hour',
       day: 'Daytime',
