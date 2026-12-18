@@ -596,14 +596,15 @@ body {
 
 .formula-chip {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.71rem;
+  font-size: 0.7rem;
+  line-height: 1.35;
   background: #081020;
   border: 1px solid var(--surface-2);
   color: var(--cyan);
   padding: 5px 8px;
   border-radius: 8px;
-  overflow-x: auto;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .visual-svg {
@@ -1212,4 +1213,37 @@ select.fuel-select {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+
+.formula-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.formula-row .formula-chip {
+  flex: 1;
+  min-width: 0;
+}
+
+.mini-lab-btn {
+  border: 1px solid var(--border);
+  background: #081020;
+  color: var(--cyan);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mini-lab-btn:hover {
+  border-color: var(--cyan);
+  background: rgba(34, 211, 238, 0.1);
 }
