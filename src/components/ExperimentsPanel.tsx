@@ -29,41 +29,61 @@ const CHALLENGES: Challenge[] = [
   {
     id: 'zero-blackout',
     titleUz: '1. Chiroqsiz Qolmagan Shahar (0 soat uzilish)',
-    titleEn: '1. Zero-Blackout City (0h outage)',
-    goalUz: 'Shahar tarmogʻini shunday sozlangki, 24 soat davomida elektr uzilishi 0 soat boʻlsin va qamrov 100% ga yetsin.',
-    goalEn: 'Tune the energy mix & battery so blackout hours = 0 and grid coverage reaches 100%.',
-    hintUz: 'Gidro, Geotermal yoki Batareya sigʻimini (BESS) oshirib koʻring.',
-    hintEn: 'Increase Hydro, Geothermal, or Battery Capacity (BESS).',
+    titleEn: '1. Zero-Blackout Smart City (0h outage)',
+    goalUz:
+      'Shahar tarmogʻini shunday muvozanatlangki, 24 soat davomida elektr uzilishi 0 soat boʻlsin va barqarorlik 100% ga yetsin.',
+    goalEn:
+      'Balance generation and battery storage so blackout hours = 0 and grid reliability hits 100%.',
+    hintUz: 'Gidro/Geotermal baseload yoki BESS batareya sigʻimini oshiring.',
+    hintEn: 'Increase Hydro/Geothermal baseload or BESS capacity.',
     check: (_p, s) => s.blackoutHours === 0 && s.renewableCoveragePercent === 100,
   },
   {
     id: 'wind-safety',
-    titleUz: '2. Boʻron Himoyasini Tekshirish (Cut-out Brake)',
-    titleEn: '2. Test Storm Safety Brake (Cut-out)',
-    goalUz: 'Shamol tezligini 25 m/s dan yuqori qilib, turbina xavfsizlik tormozi ishga tushishini kuzating.',
-    goalEn: 'Raise wind speed above 25 m/s to trigger the turbine storm safety brake.',
-    hintUz: 'Shamol boʻlimida "Shamol tezligi" slayderini 26–30 m/s ga suring.',
-    hintEn: 'Move Wind Speed slider above 25 m/s.',
-    check: (p) => calculateWind(p.wind).status === 'cut_out_brake',
+    titleUz: '2. Boʻron Himoyasi (Cut-out Safety Brake)',
+    titleEn: '2. Storm Safety Brake (Cut-out > 25 m/s)',
+    goalUz:
+      'Shamol tezligini 25 m/s dan oshirib, turbina avtomatik himoya tormoziga oʻtishini sinab koʻring.',
+    goalEn:
+      'Push mean wind speed above 25 m/s to trigger the aerodynamic cut-out brake.',
+    hintUz: 'Shamol tezligini 26–30 m/s ga oshiring yoki "Qishki Boʻron" ssenariysini tanlang.',
+    hintEn: 'Raise Wind Speed > 25 m/s or load the Winter Storm preset.',
+    check: (p) => p.wind.enabled && calculateWind(p.wind).status === 'cut_out_brake',
   },
   {
     id: 'co2-hero',
-    titleUz: '3. Ekologik Qahramon (5+ tonna CO₂/kun)',
-    titleEn: '3. Carbon Fighter (5,000+ kg CO₂/day)',
-    goalUz: 'Kunlik kamida 5,000 kg CO₂ gazini tejaydigan yashil stansiyalar majmuasini yigʻing.',
-    goalEn: 'Build a renewable mix that saves at least 5,000 kg of CO₂ per day.',
-    hintUz: 'Quyosh maydonini va shamol/gidro quvvatini oshiring.',
-    hintEn: 'Scale up Solar area, Wind turbines, or Hydro head.',
-    check: (_p, s) => s.co2SavedKgPerDay >= 5000,
+    titleUz: '3. Ekologik Qahramon (7+ tonna CO₂/kun)',
+    titleEn: '3. Carbon Eliminator (7,000+ kg CO₂/day)',
+    goalUz:
+      'Kunlik kamida 7,000 kg sof CO₂ gazini tejaydigan yashil elektr stansiyalar tizimini yarating.',
+    goalEn:
+      'Design a renewable portfolio that avoids at least 7,000 kg of net CO₂ per day.',
+    hintUz: 'Quyosh maydoni, Shamol turbinalari yoki Gidro quvvatini oshiring.',
+    hintEn: 'Scale up Solar area, Wind turbines, or Hydro head & flow.',
+    check: (_p, s) => s.co2SavedKgPerDay >= 7000,
+  },
+  {
+    id: 'winter-survival',
+    titleUz: '4. Qishki Barqarorlik Sinovi',
+    titleEn: '4. Winter Resilience Test',
+    goalUz:
+      'Fasl rejimini "Qish" ga oʻtkazing (qisqa kun + yuqori talab) va shunga qaramay 0 soat uzilishga erishing!',
+    goalEn:
+      'Switch Season to Winter (shorter daylight + higher demand) while maintaining 0 blackout hours!',
+    hintUz: 'Qishda quyosh qisqaradi — Gidro, Geotermal yoki Shamol bilan balanslang.',
+    hintEn: 'Winter shortens solar hours — balance with Hydro, Geothermal, or Wind.',
+    check: (p, s) => p.grid.season === 'winter' && s.blackoutHours === 0,
   },
   {
     id: 'fast-roi',
-    titleUz: '4. Tez Oʻzini Oqlaydigan Loyiha (< 6 yil)',
-    titleEn: '4. Fast Payback Economics (< 6 years)',
-    goalUz: 'Sarmoyaning oʻzini oqlash muddatini (Payback) 6 yildan kam boʻlgan samarali tizim yarating.',
-    goalEn: 'Achieve an estimated CAPEX payback period under 6 years.',
-    hintUz: 'Quyosh paneli FIK ni oshiring va batareyani haddan tashqari kattalashtirmang.',
-    hintEn: 'Maximize Solar/Wind efficiency without over-sizing battery CAPEX.',
+    titleUz: '5. Samarali Iqtisodiyot (Payback < 6 yil)',
+    titleEn: '5. Optimal Economics (Payback < 6 yrs)',
+    goalUz:
+      'Oʻrtacha tannarxni past ushlab, sarmoyaning oʻzini oqlash muddatini 6 yildan kam boʻlgan tizim yarating.',
+    goalEn:
+      'Keep CAPEX lean and achieve an estimated payback period under 6 years.',
+    hintUz: 'Arzon LCOE manbalari (Quyosh + Shamol) ulushini oshiring va batareyani haddan tashqari kattalashtirmang.',
+    hintEn: 'Favor low-LCOE Solar + Wind and avoid over-sizing battery storage.',
     check: (_p, s) => s.paybackYears > 0 && s.paybackYears < 6,
   },
 ];
@@ -81,20 +101,20 @@ export const ExperimentsPanel: React.FC<ExperimentsPanelProps> = ({
       <div className="experiments-banner">
         <div>
           <h2>
-            <FlaskConical size={22} className="inline-icon" />{' '}
+            <FlaskConical size={22} />{' '}
             {lang === 'uz'
-              ? 'Loyiha Topshiriqlari va Gʻoyalarini Sinash'
-              : 'Guided Physics & Grid Challenges'}
+              ? 'Amaliy Laboratoriya Topshiriqlari'
+              : 'Guided Physics & Microgrid Challenges'}
           </h2>
           <p className="muted">
             {lang === 'uz'
-              ? 'Laboratoriyadagi slayderlarni oʻzgartirib, quyidagi ilmiy topshiriqlarni bajaring:'
-              : 'Adjust the sliders in Energy Lab to complete these live-verified challenges:'}
+              ? 'Slayderlarni sozlab quyidagi 5 ta ilmiy-amaliy sinovdan oʻting — tizim avtomatik baholaydi:'
+              : 'Tune the Energy Lab controls to pass all 5 engineering challenges — verified live:'}
           </p>
         </div>
         <div className="score-pill">
           {passedCount} / {CHALLENGES.length}{' '}
-          {lang === 'uz' ? 'Bajarildi' : 'Completed'}
+          {lang === 'uz' ? 'Bajarildi' : 'Passed'}
         </div>
       </div>
 
@@ -116,10 +136,12 @@ export const ExperimentsPanel: React.FC<ExperimentsPanelProps> = ({
                       : 'Passed!'
                     : lang === 'uz'
                     ? 'Sinab koʻring'
-                    : 'In Progress'}
+                    : 'Pending'}
                 </span>
               </div>
-              <p>{lang === 'uz' ? ch.goalUz : ch.goalEn}</p>
+              <p className="challenge-body">
+                {lang === 'uz' ? ch.goalUz : ch.goalEn}
+              </p>
               <div className="challenge-hint">
                 💡 {lang === 'uz' ? ch.hintUz : ch.hintEn}
               </div>
@@ -129,7 +151,7 @@ export const ExperimentsPanel: React.FC<ExperimentsPanelProps> = ({
       </div>
 
       <div className="center-action">
-        <button className="btn-primary" onClick={onJumpToLab}>
+        <button className="btn-primary" onClick={onJumpToLab} type="button">
           {lang === 'uz'
             ? 'Laboratoriyaga qaytib sinash →'
             : 'Go to Energy Lab →'}
