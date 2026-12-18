@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/main.tsx","./src/components/ExperimentsPanel.tsx","./src/components/GridChart24h.tsx","./src/components/SourceVisuals.tsx","./src/engine/energyPhysics.test.ts","./src/engine/energyPhysics.ts","./src/i18n/translations.ts"],"version":"5.8.3"}
