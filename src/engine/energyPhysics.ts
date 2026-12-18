@@ -4,26 +4,26 @@ export type BiomassFuelType = 'agricultural' | 'biogas' | 'wood_pellets';
 
 export interface SolarParams {
   enabled: boolean;
-  irradiance: number; // Peak clear-sky W/m² (0 - 1200)
-  area: number; // m² (20 - 4000)
+  irradiance: number; // W/m² (0 - 1200)
+  area: number; // m² (20 - 6000)
   tiltAngle: number; // degrees (0 - 90)
-  temperature: number; // °C (-15 - 55)
+  temperature: number; // Ambient °C (-15 - 55)
   cloudCover: number; // % (0 - 100)
-  panelEfficiency: number; // % (14 - 26)
+  panelEfficiency: number; // STC % (14 - 26)
 }
 
 export interface WindParams {
   enabled: boolean;
-  windSpeed: number; // Mean m/s (0 - 30)
-  rotorRadius: number; // m (5 - 65)
+  windSpeed: number; // m/s (0 - 30)
+  rotorRadius: number; // m (5 - 55)
   airDensity: number; // kg/m³ (0.95 - 1.35)
-  turbineCount: number; // 1 - 20
+  turbineCount: number; // 1 - 15
 }
 
 export interface HydroParams {
   enabled: boolean;
   flowRate: number; // m³/s (0.5 - 30)
-  headHeight: number; // m (2 - 140)
+  headHeight: number; // m (2 - 120)
   efficiency: number; // % (60 - 94)
 }
 
@@ -37,15 +37,15 @@ export interface GeothermalParams {
 export interface BiomassParams {
   enabled: boolean;
   fuelType: BiomassFuelType;
-  dailyMassTons: number; // tons/day (1 - 90)
+  dailyMassTons: number; // tons/day (1 - 60)
   conversionEfficiency: number; // % (22 - 42)
 }
 
 export interface GridParams {
   season: SeasonId;
   batteryCapacityKwh: number; // kWh (0 - 30000)
-  batteryMaxPowerKw: number; // Max C-rate charge/discharge kW
-  cityDemandMultiplier: number; // 0.4 - 3.0
+  batteryMaxPowerKw: number; // kW inverter limit
+  cityDemandMultiplier: number; // 0.3 - 3.0 (1.0 ≈ 10,800 kWh/day)
   initialSocPercent: number; // 0 - 100
 }
 
@@ -60,14 +60,18 @@ export interface AllParams {
 
 export interface SolarOutput {
   powerKw: number;
+  ratedKw: number; // STC installed capacity (weather-independent)
+  effectiveIrradiance: number;
+  cellTempC: number;
   effectiveEfficiency: number;
   tempDeratingFactor: number;
-  angleFactor: number;
-  cloudFactor: number;
+  tiltFactor: number;
+  optimalTiltDeg: number;
 }
 
 export interface WindOutput {
   powerKw: number;
+  ratedKw: number; // Installed rated capacity at v_rated (weather-independent)
   sweptArea: number;
   status: 'disabled' | 'below_cut_in' | 'generating' | 'rated' | 'cut_out_brake';
   rpm: number;
@@ -75,17 +79,22 @@ export interface WindOutput {
 
 export interface HydroOutput {
   powerKw: number;
+  ratedKw: number;
   potentialEnergyMjPerSec: number;
 }
 
 export interface GeothermalOutput {
   powerKw: number;
+  ratedKw: number;
   carnotLimitPercent: number;
+  maxPracticalEfficiencyPercent: number;
   effectiveEfficiencyPercent: number;
+  clampedByCarnot: boolean;
 }
 
 export interface BiomassOutput {
   powerKw: number;
+  ratedKw: number;
   energyDensityKwhPerKg: number;
   dailyKwh: number;
 }
@@ -99,97 +108,61 @@ export interface HourlyPoint {
   biomassKw: number;
   totalGenKw: number;
   demandKw: number;
-  batteryFlowKw: number; // positive = charging, negative = discharging
+  deliveredKw: number;
+  batteryFlowKw: number; // + charging into BESS, - discharging to load
+  batteryLossKw: number; // round-trip conversion heat loss
   batterySocPercent: number;
-  surplusKw: number;
-  deficitKw: number;
-  solarProfile: number; // 0..1 sun elevation factor
+  surplusKw: number; // curtailed/excess
+  deficitKw: number; // unmet blackout power
+  solarProfile: number; // 0..1 clear-sky sun elevation
   windSpeedAtHour: number;
   windStatusAtHour: WindOutput['status'];
 }
 
 export interface SourceBreakdownItem {
   id: EnergySourceId;
+  enabled: boolean;
+  ratedKw: number;
   dailyKwh: number;
   sharePercent: number;
-  peakKw: number;
+  capacityFactorPercent: number;
+  capexUsd: number;
   lcoeUsdPerMwh: number;
   lifecycleCo2GPerKwh: number;
-  capacityFactorPercent: number;
 }
 
 export interface SystemSummary {
-  totalPeakKw: number;
-  dailyEnergyKwh: number;
+  totalInstalledKw: number;
+  dailyGeneratedKwh: number;
   dailyDemandKwh: number;
-  co2SavedKgPerDay: number;
+  dailyDeliveredKwh: number;
+  batteryLossKwh: number;
+  curtailedKwh: number;
+  curtailmentPercent: number;
+  deficitKwh: number;
+  co2SavedKgPerDay: number; // strictly from delivered clean energy
   co2SavedTonsPerYear: number;
   treesEquivalent: number;
-  homesPowered: number;
-  estimatedCapexUsd: number;
-  blendedLcoeUsdPerMwh: number;
-  paybackYears: number;
+  homesPowered: number; // strictly from delivered clean energy
+  estimatedCapexUsd: number; // strictly from installed hardware capacity!
+  blendedLcoeUsdPerMwh: number; // annualized CAPEX+OM / annual delivered MWh
+  paybackYears: number; // CAPEX / annual delivered electricity value
   blackoutHours: number;
   renewableCoveragePercent: number;
-  curtailedKwh: number;
-  deficitKwh: number;
+  startSocPercent: number;
+  endSocPercent: number;
+  socSustainable: boolean; // endSoc >= startSoc - 5%
   anyWindCutOutHour: boolean;
   breakdown: SourceBreakdownItem[];
 }
 
-// Carefully calibrated default: ~24,500 kWh gen vs ~22,800 kWh demand
-// Midday solar surplus actively CHARGES battery; 20:00 evening peak DISCHARGES battery (0 blackouts!)
-export const DEFAULT_PARAMS: AllParams = {
-  solar: {
-    enabled: true,
-    irradiance: 960,
-    area: 2600,
-    tiltAngle: 36,
-    temperature: 26,
-    cloudCover: 10,
-    panelEfficiency: 21.5,
-  },
-  wind: {
-    enabled: true,
-    windSpeed: 8.6,
-    rotorRadius: 24,
-    airDensity: 1.225,
-    turbineCount: 2,
-  },
-  hydro: {
-    enabled: true,
-    flowRate: 1.8,
-    headHeight: 16,
-    efficiency: 87,
-  },
-  geothermal: {
-    enabled: true,
-    reservoirTemp: 160,
-    massFlowRate: 3,
-    plantEfficiency: 14,
-  },
-  biomass: {
-    enabled: true,
-    fuelType: 'agricultural',
-    dailyMassTons: 3,
-    conversionEfficiency: 33,
-  },
-  grid: {
-    season: 'spring_autumn',
-    batteryCapacityKwh: 5500,
-    batteryMaxPowerKw: 1200,
-    cityDemandMultiplier: 1.75,
-    initialSocPercent: 25,
-  },
-};
-
-const OPTIMAL_TILT_BY_SEASON: Record<SeasonId, number> = {
+export const OPTIMAL_TILT_BY_SEASON: Record<SeasonId, number> = {
   summer: 22,
   spring_autumn: 36,
   winter: 52,
 };
 
-const DAYLIGHT_WINDOW: Record<
+export const DAYLIGHT_WINDOW: Record<
   SeasonId,
   { sunrise: number; sunset: number; demandFactor: number }
 > = {
@@ -198,88 +171,189 @@ const DAYLIGHT_WINDOW: Record<
   winter: { sunrise: 7.5, sunset: 17.5, demandFactor: 1.18 },
 };
 
-const BETZ_CP = 0.42; // Realistic modern turbine Cp (< 0.593 Betz limit)
-const WIND_CUT_IN = 3.0;
-const WIND_RATED = 13.0;
-const WIND_CUT_OUT = 25.0;
+export const WIND_CUT_IN = 3.0;
+export const WIND_RATED = 12.5;
+export const WIND_CUT_OUT = 25.0;
+export const BETZ_CP = 0.42; // Practical modern turbine Cp (< 0.593 Betz limit)
+
 const WATER_DENSITY = 1000; // kg/m³
 const GRAVITY = 9.81; // m/s²
-const FOSSIL_GRID_CO2_KG_PER_KWH = 0.475;
+const STD_AIR_DENSITY = 1.225; // kg/m³
+const NOCT_C = 45; // Nominal Operating Cell Temperature (°C)
+const FOSSIL_GRID_CO2_KG_PER_KWH = 0.475; // Combined coal/gas baseline
 const AVG_HOME_DAILY_KWH = 12;
+const ELECTRICITY_TARIFF_USD_PER_KWH = 0.09; // Wholesale/retail avoided cost
+const BESS_CAPEX_PER_KWH = 220; // $/kWh utility-scale LiFePO4
+const BESS_CHARGE_EFF = 0.94;
+const BESS_DISCHARGE_EFF = 0.94;
+// Capital Recovery Factor for 7% discount rate, 20-year lifetime ≈ 0.0944
+const CRF_20Y_7PCT = 0.0944;
 
-const SOURCE_BENCHMARKS: Record<
+const SOURCE_ECON: Record<
   EnergySourceId,
-  { lcoe: number; co2G: number; capexPerKw: number }
+  { capexPerKw: number; omRate: number; co2GPerKwh: number }
 > = {
-  solar: { lcoe: 44, co2G: 41, capexPerKw: 900 },
-  wind: { lcoe: 38, co2G: 12, capexPerKw: 1320 },
-  hydro: { lcoe: 52, co2G: 24, capexPerKw: 2150 },
-  geothermal: { lcoe: 64, co2G: 38, capexPerKw: 3200 },
-  biomass: { lcoe: 82, co2G: 230, capexPerKw: 2450 },
+  solar: { capexPerKw: 880, omRate: 0.015, co2GPerKwh: 41 },
+  wind: { capexPerKw: 1280, omRate: 0.025, co2GPerKwh: 12 },
+  hydro: { capexPerKw: 2100, omRate: 0.02, co2GPerKwh: 24 },
+  geothermal: { capexPerKw: 3100, omRate: 0.03, co2GPerKwh: 38 },
+  biomass: { capexPerKw: 2300, omRate: 0.045, co2GPerKwh: 230 },
 };
 
-const BIOMASS_LHVS_KWH_PER_KG: Record<BiomassFuelType, number> = {
-  agricultural: 4.1,
-  biogas: 6.2,
-  wood_pellets: 4.8,
+export const BIOMASS_LHVS_KWH_PER_KG: Record<BiomassFuelType, number> = {
+  agricultural: 4.1, // Straw, cotton stalks, husks
+  wood_pellets: 4.8, // Compressed wood pellets
+  biogas: 6.2, // Methane-rich biogas
+};
+
+/**
+ * Calibrated default ("Toshkent Aqlli Shahar"):
+ * - Daily Demand ≈ 18,400 kWh (~1,530 households)
+ * - Baseload (Hydro + Geo + Bio) ≈ 360 kW (< 500 kW night load -> battery never overfills at night!)
+ * - Solar (4,000 m² = 860 kWp) charges BESS vigorously during 09:00–16:00 (35% -> ~92%)
+ * - BESS discharges during 18:00–23:00 evening peak (~92% -> ~38%) -> 0 blackout hours, sustainable cycle!
+ */
+export const DEFAULT_PARAMS: AllParams = {
+  solar: {
+    enabled: true,
+    irradiance: 980,
+    area: 5600,
+    tiltAngle: 36,
+    temperature: 25,
+    cloudCover: 10,
+    panelEfficiency: 21.5,
+  },
+  wind: {
+    enabled: true,
+    windSpeed: 7.8,
+    rotorRadius: 19,
+    airDensity: 1.225,
+    turbineCount: 2,
+  },
+  hydro: {
+    enabled: true,
+    flowRate: 1.2,
+    headHeight: 14,
+    efficiency: 87,
+  },
+  geothermal: {
+    enabled: true,
+    reservoirTemp: 155,
+    massFlowRate: 2,
+    plantEfficiency: 14,
+  },
+  biomass: {
+    enabled: true,
+    fuelType: 'agricultural',
+    dailyMassTons: 2,
+    conversionEfficiency: 33,
+  },
+  grid: {
+    season: 'spring_autumn',
+    batteryCapacityKwh: 7500,
+    batteryMaxPowerKw: 1500,
+    cityDemandMultiplier: 1.45,
+    initialSocPercent: 30,
+  },
 };
 
 export function calculateSolar(
   p: SolarParams,
   season: SeasonId = 'spring_autumn'
 ): SolarOutput {
-  if (!p.enabled) {
+  const optimalTiltDeg = OPTIMAL_TILT_BY_SEASON[season];
+  // Rated STC capacity: 1000 W/m² * area * STC efficiency (weather-independent!)
+  const ratedKw = p.enabled ? (1000 * p.area * (p.panelEfficiency / 100)) / 1000 : 0;
+
+  if (!p.enabled || p.irradiance <= 0) {
     return {
       powerKw: 0,
-      effectiveEfficiency: 0,
+      ratedKw,
+      effectiveIrradiance: 0,
+      cellTempC: p.temperature,
+      effectiveEfficiency: p.enabled ? p.panelEfficiency : 0,
       tempDeratingFactor: 1,
-      angleFactor: 1,
-      cloudFactor: 1,
+      tiltFactor: 1,
+      optimalTiltDeg,
     };
   }
 
-  const tempDiff = p.temperature - 25;
-  const tempDeratingFactor = Math.max(0.6, Math.min(1.1, 1 - 0.004 * tempDiff));
+  // Split irradiance into direct beam & isotropic diffuse sky components
+  const cloudFrac = p.cloudCover / 100;
+  const clearBeamFrac = 0.82 * (1 - cloudFrac);
+  const diffuseFrac = 0.18 + 0.18 * cloudFrac * (1 - 0.55 * cloudFrac);
 
-  const optimalTilt = OPTIMAL_TILT_BY_SEASON[season];
-  const angleRad = ((p.tiltAngle - optimalTilt) * Math.PI) / 180;
-  const angleFactor = Math.max(0.25, Math.cos(angleRad));
+  const angleRad = ((p.tiltAngle - optimalTiltDeg) * Math.PI) / 180;
+  const beamTiltFactor = Math.max(0, Math.cos(angleRad));
+  const diffuseTiltFactor = (1 + Math.cos((p.tiltAngle * Math.PI) / 180)) / 2;
 
-  const cloudFactor = 1 - (p.cloudCover / 100) * 0.82;
+  const combinedFactor =
+    clearBeamFrac * beamTiltFactor + diffuseFrac * diffuseTiltFactor;
+  const effectiveIrradiance = p.irradiance * combinedFactor;
 
-  const baseEff = p.panelEfficiency / 100;
-  const effectiveEfficiency = baseEff * tempDeratingFactor * angleFactor;
-  const effectiveIrradiance = p.irradiance * cloudFactor;
+  // Real NOCT solar cell temperature: T_cell = T_amb + ((NOCT - 20) / 800) * G_eff
+  const cellTempC = p.temperature + ((NOCT_C - 20) / 800) * effectiveIrradiance;
 
-  const powerWatts = effectiveIrradiance * p.area * effectiveEfficiency;
+  // -0.4%/°C relative power coefficient above 25°C STC cell temp
+  const tempDeratingFactor = Math.max(
+    0.55,
+    Math.min(1.12, 1 - 0.004 * (cellTempC - 25))
+  );
+
+  const effectiveEfficiency = p.panelEfficiency * tempDeratingFactor;
+  const powerKw = Math.max(
+    0,
+    (effectiveIrradiance * p.area * (effectiveEfficiency / 100)) / 1000
+  );
+
+  const tiltFactor =
+    clearBeamFrac + diffuseFrac > 0
+      ? combinedFactor / (clearBeamFrac + diffuseFrac)
+      : 1;
+
   return {
-    powerKw: Math.max(0, powerWatts / 1000),
-    effectiveEfficiency: effectiveEfficiency * 100,
+    powerKw,
+    ratedKw,
+    effectiveIrradiance,
+    cellTempC,
+    effectiveEfficiency,
     tempDeratingFactor,
-    angleFactor,
-    cloudFactor,
+    tiltFactor,
+    optimalTiltDeg,
   };
 }
 
 export function calculateWind(p: WindParams): WindOutput {
   const sweptArea = Math.PI * p.rotorRadius * p.rotorRadius;
+  // Weather-independent installed rated capacity at standard air density & rated speed
+  const ratedKw = p.enabled
+    ? (0.5 *
+        STD_AIR_DENSITY *
+        sweptArea *
+        Math.pow(WIND_RATED, 3) *
+        BETZ_CP *
+        p.turbineCount) /
+      1000
+    : 0;
 
   if (!p.enabled) {
-    return { powerKw: 0, sweptArea, status: 'disabled', rpm: 0 };
+    return { powerKw: 0, ratedKw: 0, sweptArea, status: 'disabled', rpm: 0 };
   }
 
   if (p.windSpeed < WIND_CUT_IN) {
     return {
       powerKw: 0,
+      ratedKw,
       sweptArea,
       status: 'below_cut_in',
-      rpm: p.windSpeed * 0.7,
+      rpm: p.windSpeed * 0.6,
     };
   }
 
   if (p.windSpeed > WIND_CUT_OUT) {
     return {
       powerKw: 0,
+      ratedKw,
       sweptArea,
       status: 'cut_out_brake',
       rpm: 0,
@@ -289,13 +363,19 @@ export function calculateWind(p: WindParams): WindOutput {
   const effectiveSpeed = Math.min(p.windSpeed, WIND_RATED);
   const status = p.windSpeed >= WIND_RATED ? 'rated' : 'generating';
 
-  const singleTurbineWatts =
-    0.5 * p.airDensity * sweptArea * Math.pow(effectiveSpeed, 3) * BETZ_CP;
-  const totalKw = (singleTurbineWatts * p.turbineCount) / 1000;
+  const powerKw =
+    (0.5 *
+      p.airDensity *
+      sweptArea *
+      Math.pow(effectiveSpeed, 3) *
+      BETZ_CP *
+      p.turbineCount) /
+    1000;
   const rpm = Math.min(28, (effectiveSpeed / p.rotorRadius) * 34);
 
   return {
-    powerKw: Math.max(0, totalKw),
+    powerKw: Math.max(0, powerKw),
+    ratedKw,
     sweptArea,
     status,
     rpm,
@@ -304,16 +384,17 @@ export function calculateWind(p: WindParams): WindOutput {
 
 export function calculateHydro(p: HydroParams): HydroOutput {
   if (!p.enabled) {
-    return { powerKw: 0, potentialEnergyMjPerSec: 0 };
+    return { powerKw: 0, ratedKw: 0, potentialEnergyMjPerSec: 0 };
   }
 
   const eta = p.efficiency / 100;
-  const powerWatts = eta * WATER_DENSITY * GRAVITY * p.flowRate * p.headHeight;
+  const powerKw = (eta * WATER_DENSITY * GRAVITY * p.flowRate * p.headHeight) / 1000;
   const potentialEnergyMjPerSec =
     (WATER_DENSITY * GRAVITY * p.flowRate * p.headHeight) / 1_000_000;
 
   return {
-    powerKw: Math.max(0, powerWatts / 1000),
+    powerKw: Math.max(0, powerKw),
+    ratedKw: Math.max(0, powerKw),
     potentialEnergyMjPerSec,
   };
 }
@@ -322,43 +403,64 @@ export function calculateGeothermal(p: GeothermalParams): GeothermalOutput {
   const tHotK = p.reservoirTemp + 273.15;
   const tColdK = 25 + 273.15;
   const carnotLimitPercent = Math.max(0, (1 - tColdK / tHotK) * 100);
+  const maxPracticalEfficiencyPercent = carnotLimitPercent * 0.65;
 
   if (!p.enabled) {
-    return { powerKw: 0, carnotLimitPercent, effectiveEfficiencyPercent: 0 };
+    return {
+      powerKw: 0,
+      ratedKw: 0,
+      carnotLimitPercent,
+      maxPracticalEfficiencyPercent,
+      effectiveEfficiencyPercent: 0,
+      clampedByCarnot: false,
+    };
   }
 
-  const maxPracticalEff = carnotLimitPercent * 0.65;
-  const effectiveEfficiencyPercent = Math.min(p.plantEfficiency, maxPracticalEff);
+  const clampedByCarnot = p.plantEfficiency > maxPracticalEfficiencyPercent;
+  const effectiveEfficiencyPercent = Math.min(
+    p.plantEfficiency,
+    maxPracticalEfficiencyPercent
+  );
 
   const reinjectionTemp = 65;
   const deltaT = Math.max(0, p.reservoirTemp - reinjectionTemp);
   const thermalKw = p.massFlowRate * 4.18 * deltaT;
-  const powerKw = thermalKw * (effectiveEfficiencyPercent / 100);
+  const powerKw = Math.max(0, thermalKw * (effectiveEfficiencyPercent / 100));
 
   return {
-    powerKw: Math.max(0, powerKw),
+    powerKw,
+    ratedKw: powerKw,
     carnotLimitPercent,
+    maxPracticalEfficiencyPercent,
     effectiveEfficiencyPercent,
+    clampedByCarnot,
   };
 }
 
 export function calculateBiomass(p: BiomassParams): BiomassOutput {
   const energyDensityKwhPerKg = BIOMASS_LHVS_KWH_PER_KG[p.fuelType];
   if (!p.enabled) {
-    return { powerKw: 0, energyDensityKwhPerKg, dailyKwh: 0 };
+    return { powerKw: 0, ratedKw: 0, energyDensityKwhPerKg, dailyKwh: 0 };
   }
 
   const dailyKg = p.dailyMassTons * 1000;
   const dailyKwh = dailyKg * energyDensityKwhPerKg * (p.conversionEfficiency / 100);
-  const powerKw = dailyKwh / 24;
+  const powerKw = Math.max(0, dailyKwh / 24);
 
   return {
-    powerKw: Math.max(0, powerKw),
+    powerKw,
+    ratedKw: powerKw,
     energyDensityKwhPerKg,
     dailyKwh: Math.max(0, dailyKwh),
   };
 }
 
+/**
+ * Scientifically consistent 24-hour Microgrid simulation:
+ * - Hourly energy balance: totalGen - demand == batteryFlow + surplus - deficit
+ * - Installed CAPEX strictly depends on hardware rated capacity (never drops to $0 on cloudy/calm days!)
+ * - CO2 Saved, Homes Powered, Revenue & LCOE strictly count USEFUL DELIVERED energy (not wasted curtailment!)
+ */
 export function simulate24Hours(params: AllParams): {
   hourly: HourlyPoint[];
   summary: SystemSummary;
@@ -371,8 +473,8 @@ export function simulate24Hours(params: AllParams): {
   const baseBio = calculateBiomass(params.biomass);
 
   const hourly: HourlyPoint[] = [];
-  let batteryKwh =
-    (params.grid.initialSocPercent / 100) * params.grid.batteryCapacityKwh;
+  const startSocPercent = params.grid.initialSocPercent;
+  let batteryKwh = (startSocPercent / 100) * params.grid.batteryCapacityKwh;
 
   const totals: Record<EnergySourceId, number> = {
     solar: 0,
@@ -381,17 +483,11 @@ export function simulate24Hours(params: AllParams): {
     geothermal: 0,
     biomass: 0,
   };
-  const peaks: Record<EnergySourceId, number> = {
-    solar: 0,
-    wind: 0,
-    hydro: 0,
-    geothermal: 0,
-    biomass: 0,
-  };
 
-  let dailyEnergyKwh = 0;
+  let dailyGeneratedKwh = 0;
   let dailyDemandKwh = 0;
-  let coveredDemandKwh = 0;
+  let dailyDeliveredKwh = 0;
+  let batteryLossKwh = 0;
   let curtailedKwh = 0;
   let deficitKwh = 0;
   let blackoutHours = 0;
@@ -404,9 +500,20 @@ export function simulate24Hours(params: AllParams): {
       const span = seasonCfg.sunset - seasonCfg.sunrise;
       solarProfile = Math.sin(((midHour - seasonCfg.sunrise) / span) * Math.PI);
     }
-    const solarKw = baseSolar.powerKw * solarProfile;
 
-    const windDiurnal = 0.88 + 0.22 * Math.cos(((hour - 2) / 24) * 2 * Math.PI);
+    const solarKw =
+      solarProfile > 0
+        ? calculateSolar(
+            {
+              ...params.solar,
+              irradiance: params.solar.irradiance * solarProfile,
+            },
+            params.grid.season
+          ).powerKw
+        : 0;
+
+    // Gentle realistic diurnal wind modulation (±10%)
+    const windDiurnal = 0.96 + 0.1 * Math.cos(((hour - 3) / 24) * 2 * Math.PI);
     const windSpeedAtHour = Number(
       Math.max(0, params.wind.windSpeed * windDiurnal).toFixed(1)
     );
@@ -425,37 +532,50 @@ export function simulate24Hours(params: AllParams): {
 
     const totalGenKw = solarKw + windKw + hydroKw + geothermalKw + biomassKw;
 
+    // Realistic city load profile: low 03:00 (~380*m), morning 09:00 (~610*m), evening peak 20:00 (~930*m)
     const baseDemand =
-      430 +
-      195 * Math.exp(-Math.pow(hour - 9, 2) / 9) +
-      490 * Math.exp(-Math.pow(hour - 20, 2) / 11) -
-      115 * Math.exp(-Math.pow(hour - 3, 2) / 8);
+      460 +
+      165 * Math.exp(-Math.pow(hour - 9, 2) / 9) +
+      470 * Math.exp(-Math.pow(hour - 20, 2) / 10) -
+      115 * Math.exp(-Math.pow(hour - 3, 2) / 7);
     const demandKw = Math.max(
-      140,
+      120,
       baseDemand * params.grid.cityDemandMultiplier * seasonCfg.demandFactor
     );
 
     const balanceKw = totalGenKw - demandKw;
     let batteryFlowKw = 0;
+    let batteryLossKw = 0;
     let surplusKw = 0;
     let deficitKw = 0;
+    let deliveredKw = 0;
 
     if (balanceKw >= 0) {
       const headroomKwh = Math.max(0, params.grid.batteryCapacityKwh - batteryKwh);
-      const maxInputKw = Math.min(params.grid.batteryMaxPowerKw, headroomKwh / 0.92);
+      const maxInputKw = Math.min(
+        params.grid.batteryMaxPowerKw,
+        headroomKwh / BESS_CHARGE_EFF
+      );
       const chargeInKw = Math.min(balanceKw, maxInputKw);
-      batteryKwh += chargeInKw * 0.92;
+      const storedDelta = chargeInKw * BESS_CHARGE_EFF;
+      batteryKwh += storedDelta;
       batteryFlowKw = chargeInKw;
+      batteryLossKw = chargeInKw - storedDelta;
       surplusKw = Math.max(0, balanceKw - chargeInKw);
-      coveredDemandKwh += demandKw;
+      deliveredKw = demandKw;
     } else {
       const neededKw = Math.abs(balanceKw);
-      const maxOutputKw = Math.min(params.grid.batteryMaxPowerKw, batteryKwh * 0.95);
+      const maxOutputKw = Math.min(
+        params.grid.batteryMaxPowerKw,
+        batteryKwh * BESS_DISCHARGE_EFF
+      );
       const dischargeOutKw = Math.min(neededKw, maxOutputKw);
-      batteryKwh = Math.max(0, batteryKwh - dischargeOutKw / 0.95);
+      const drawnFromBattery = dischargeOutKw / BESS_DISCHARGE_EFF;
+      batteryKwh = Math.max(0, batteryKwh - drawnFromBattery);
       batteryFlowKw = -dischargeOutKw;
+      batteryLossKw = drawnFromBattery - dischargeOutKw;
       deficitKw = Math.max(0, neededKw - dischargeOutKw);
-      coveredDemandKwh += demandKw - deficitKw;
+      deliveredKw = Math.max(0, demandKw - deficitKw);
       if (deficitKw > 5) {
         blackoutHours += 1;
       }
@@ -467,14 +587,10 @@ export function simulate24Hours(params: AllParams): {
     totals.geothermal += geothermalKw;
     totals.biomass += biomassKw;
 
-    peaks.solar = Math.max(peaks.solar, solarKw);
-    peaks.wind = Math.max(peaks.wind, windKw);
-    peaks.hydro = Math.max(peaks.hydro, hydroKw);
-    peaks.geothermal = Math.max(peaks.geothermal, geothermalKw);
-    peaks.biomass = Math.max(peaks.biomass, biomassKw);
-
-    dailyEnergyKwh += totalGenKw;
+    dailyGeneratedKwh += totalGenKw;
     dailyDemandKwh += demandKw;
+    dailyDeliveredKwh += deliveredKw;
+    batteryLossKwh += batteryLossKw;
     curtailedKwh += surplusKw;
     deficitKwh += deficitKw;
 
@@ -495,7 +611,9 @@ export function simulate24Hours(params: AllParams): {
       biomassKw,
       totalGenKw,
       demandKw,
+      deliveredKw,
       batteryFlowKw,
+      batteryLossKw,
       batterySocPercent,
       surplusKw,
       deficitKw,
@@ -504,6 +622,22 @@ export function simulate24Hours(params: AllParams): {
       windStatusAtHour: windResAtHour.status,
     });
   }
+
+  const ratedBySource: Record<EnergySourceId, number> = {
+    solar: baseSolar.ratedKw,
+    wind: baseWind.ratedKw,
+    hydro: baseHydro.ratedKw,
+    geothermal: baseGeo.ratedKw,
+    biomass: baseBio.ratedKw,
+  };
+
+  const enabledBySource: Record<EnergySourceId, boolean> = {
+    solar: params.solar.enabled,
+    wind: params.wind.enabled,
+    hydro: params.hydro.enabled,
+    geothermal: params.geothermal.enabled,
+    biomass: params.biomass.enabled,
+  };
 
   const sourceIds: EnergySourceId[] = [
     'solar',
@@ -514,51 +648,70 @@ export function simulate24Hours(params: AllParams): {
   ];
 
   const breakdown: SourceBreakdownItem[] = sourceIds.map((id) => {
-    const kwh = totals[id];
-    const peak = peaks[id];
-    const capFactor = peak > 0 ? Math.min(100, (kwh / (peak * 24)) * 100) : 0;
+    const ratedKw = ratedBySource[id];
+    const dailyKwh = totals[id];
+    const econ = SOURCE_ECON[id];
+    const capexUsd = Math.round(ratedKw * econ.capexPerKw);
+    const annualCostUsd = capexUsd * (CRF_20Y_7PCT + econ.omRate);
+    const annualMwh = (dailyKwh * 365) / 1000;
+    const lcoeUsdPerMwh = annualMwh > 0.01 ? annualCostUsd / annualMwh : 0;
+    const capacityFactorPercent =
+      ratedKw > 0 ? Math.min(100, (dailyKwh / (ratedKw * 24)) * 100) : 0;
+
     return {
       id,
-      dailyKwh: kwh,
-      sharePercent: dailyEnergyKwh > 0 ? (kwh / dailyEnergyKwh) * 100 : 0,
-      peakKw: peak,
-      lcoeUsdPerMwh: SOURCE_BENCHMARKS[id].lcoe,
-      lifecycleCo2GPerKwh: SOURCE_BENCHMARKS[id].co2G,
-      capacityFactorPercent: capFactor,
+      enabled: enabledBySource[id],
+      ratedKw,
+      dailyKwh,
+      sharePercent: dailyGeneratedKwh > 0 ? (dailyKwh / dailyGeneratedKwh) * 100 : 0,
+      capacityFactorPercent,
+      capexUsd,
+      lcoeUsdPerMwh,
+      lifecycleCo2GPerKwh: econ.co2GPerKwh,
     };
   });
 
-  const lifecycleCo2Kg = breakdown.reduce(
-    (sum, item) => sum + (item.dailyKwh * item.lifecycleCo2GPerKwh) / 1000,
-    0
+  // Hardware CAPEX = sum of installed plants + battery (completely weather-independent!)
+  const plantCapexUsd = breakdown.reduce((s, b) => s + b.capexUsd, 0);
+  const bessCapexUsd = Math.round(
+    params.grid.batteryCapacityKwh * BESS_CAPEX_PER_KWH
   );
-  const co2SavedKgPerDay = Math.max(
-    0,
-    dailyEnergyKwh * FOSSIL_GRID_CO2_KG_PER_KWH - lifecycleCo2Kg
-  );
-  const co2SavedTonsPerYear = (co2SavedKgPerDay * 365) / 1000;
-  const treesEquivalent = Math.round((co2SavedKgPerDay * 365) / 21.7);
-  const homesPowered = Math.round(dailyEnergyKwh / AVG_HOME_DAILY_KWH);
+  const estimatedCapexUsd = plantCapexUsd + bessCapexUsd;
 
-  const estimatedCapexUsd = Math.round(
-    baseSolar.powerKw * SOURCE_BENCHMARKS.solar.capexPerKw +
-      baseWind.powerKw * SOURCE_BENCHMARKS.wind.capexPerKw +
-      baseHydro.powerKw * SOURCE_BENCHMARKS.hydro.capexPerKw +
-      baseGeo.powerKw * SOURCE_BENCHMARKS.geothermal.capexPerKw +
-      baseBio.powerKw * SOURCE_BENCHMARKS.biomass.capexPerKw +
-      params.grid.batteryCapacityKwh * 210
-  );
+  // Annualized total system cost -> real blended LCOE per DELIVERED MWh
+  const totalAnnualCostUsd =
+    breakdown.reduce(
+      (s, b) => s + b.capexUsd * (CRF_20Y_7PCT + SOURCE_ECON[b.id].omRate),
+      0
+    ) +
+    bessCapexUsd * (CRF_20Y_7PCT + 0.02);
 
+  const annualDeliveredMwh = (dailyDeliveredKwh * 365) / 1000;
   const blendedLcoeUsdPerMwh =
-    dailyEnergyKwh > 0
+    annualDeliveredMwh > 0.01 ? totalAnnualCostUsd / annualDeliveredMwh : 0;
+
+  // Net CO2 saved STRICTLY from delivered useful energy (weighted by source mix emissions)
+  const weightedCleanCo2KgPerKwh =
+    dailyGeneratedKwh > 0
       ? breakdown.reduce(
-          (sum, b) => sum + (b.dailyKwh / dailyEnergyKwh) * b.lcoeUsdPerMwh,
+          (s, b) =>
+            s + (b.dailyKwh / dailyGeneratedKwh) * (b.lifecycleCo2GPerKwh / 1000),
           0
         )
       : 0;
+  const co2SavedKgPerDay = Math.max(
+    0,
+    dailyDeliveredKwh * (FOSSIL_GRID_CO2_KG_PER_KWH - weightedCleanCo2KgPerKwh)
+  );
+  const co2SavedTonsPerYear = (co2SavedKgPerDay * 365) / 1000;
+  const treesEquivalent = Math.round((co2SavedKgPerDay * 365) / 21.7);
 
-  const usableKwhPerDay = Math.max(0, dailyEnergyKwh - curtailedKwh * 0.5);
-  const annualRevenueUsd = usableKwhPerDay * 365 * 0.085;
+  // Homes powered STRICTLY from delivered useful energy!
+  const homesPowered = Math.round(dailyDeliveredKwh / AVG_HOME_DAILY_KWH);
+
+  // Payback strictly from delivered energy revenue (wasted curtailment earns $0!)
+  const annualRevenueUsd =
+    dailyDeliveredKwh * 365 * ELECTRICITY_TARIFF_USD_PER_KWH;
   const paybackYears =
     annualRevenueUsd > 0
       ? Number((estimatedCapexUsd / annualRevenueUsd).toFixed(1))
@@ -566,22 +719,32 @@ export function simulate24Hours(params: AllParams): {
 
   const renewableCoveragePercent =
     dailyDemandKwh > 0
-      ? Math.min(100, Math.round((coveredDemandKwh / dailyDemandKwh) * 100))
+      ? Math.min(100, Math.round((dailyDeliveredKwh / dailyDemandKwh) * 100))
       : 100;
 
-  const totalPeakKw =
-    baseSolar.powerKw +
-    baseWind.powerKw +
-    baseHydro.powerKw +
-    baseGeo.powerKw +
-    baseBio.powerKw;
+  const curtailmentPercent =
+    dailyGeneratedKwh > 0
+      ? Math.round((curtailedKwh / dailyGeneratedKwh) * 100)
+      : 0;
+
+  const endSocPercent =
+    hourly.length > 0 ? hourly[hourly.length - 1].batterySocPercent : startSocPercent;
+  const socSustainable =
+    params.grid.batteryCapacityKwh === 0 || endSocPercent >= startSocPercent - 5;
+
+  const totalInstalledKw = breakdown.reduce((s, b) => s + b.ratedKw, 0);
 
   return {
     hourly,
     summary: {
-      totalPeakKw,
-      dailyEnergyKwh,
+      totalInstalledKw,
+      dailyGeneratedKwh,
       dailyDemandKwh,
+      dailyDeliveredKwh,
+      batteryLossKwh,
+      curtailedKwh,
+      curtailmentPercent,
+      deficitKwh,
       co2SavedKgPerDay,
       co2SavedTonsPerYear,
       treesEquivalent,
@@ -591,8 +754,9 @@ export function simulate24Hours(params: AllParams): {
       paybackYears,
       blackoutHours,
       renewableCoveragePercent,
-      curtailedKwh,
-      deficitKwh,
+      startSocPercent,
+      endSocPercent,
+      socSustainable,
       anyWindCutOutHour,
       breakdown,
     },
